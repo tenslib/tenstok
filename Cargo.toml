@@ -1,0 +1,40 @@
+[package]
+name = "tenstok"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Tokenizers for language models, from the model's own files: a GGUF file's vocabulary (BPE, SentencePiece, Unigram, WordPiece) or a Hugging Face tokenizer.json, giving the ids the model was trained with."
+license = "MIT OR Apache-2.0"
+authors = ["Nick Reynolds (goldnode)"]
+repository = "https://github.com/tenslib/tenstok"
+keywords = ["tokenizer", "bpe", "gguf", "llm", "nlp"]
+categories = ["text-processing", "science"]
+readme = "README.md"
+
+[dependencies]
+# The file readers (GGUF metadata, Hugging Face directories, SentencePiece models), the canonical model and the error
+# type. Named by its gitea URL; in the side-by-side workspace .cargo/config.toml (a local setting, in no repository)
+# patches it to the sibling checkout. So are the next two.
+tensformats = { version = "0.3.0" }
+# A grammar's view of the vocabulary (Tokenizer::grammar_vocabulary), and the tokens a grammar writes as text.
+tensgrammar = { version = "0.2.1" }
+# tokenizer.json and its sidecars. float_roundtrip and preserve_order as tensformats has them (scores parsed as
+# Python's json parses them, keys in their written order).
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+# The Unicode General Category of a character (letter, number, ...), which the GGUF BPE word splitter
+# needs. Rust's char::is_alphabetic is a different Unicode property, so it cannot be used instead.
+unicode-general-category = "1"
+# Regular expressions with look-ahead and Unicode classes. tokenizer.json files carry their word-splitting
+# patterns in Oniguruma syntax, and the common ones (the Llama 3 / Qwen split) use `(?!\S)` look-ahead,
+# which the plain `regex` crate refuses. fancy-regex adds look-around on top of it, in pure Rust.
+fancy-regex = "0.14"
+# Unicode normalisation forms (NFC, NFD, NFKC, NFKD) for the tokenizer.json normalizers.
+unicode-normalization = "0.1"
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
