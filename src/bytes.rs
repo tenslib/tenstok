@@ -12,7 +12,7 @@
 //! So the space byte 0x20 becomes '\u{120}' (U+0120), which is why byte-level vocabularies are full of '\u{120}'.
 //!
 //! The table is GPT-2's `bytes_to_unicode`, which the byte-level pre-tokenizer and decoder of tokenizer.json use;
-//! llama.cpp's detokenizer uses its inverse.
+//! decoding a GGUF byte-level BPE vocabulary uses its inverse.
 
 /// The character that stands for each byte value.
 pub fn byte_to_char(byte: u8) -> char {

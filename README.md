@@ -80,8 +80,8 @@ credits the code and data this follows.
 
 Hugging Face's [tokenizers](https://github.com/huggingface/tokenizers) is the reference implementation for
 `tokenizer.json`: it is faster, trains tokenizers, and has every model type and component. Use it if your models
-all come with a `tokenizer.json` and you want the whole of its API. tenstok is for a program that must also run
-GGUF files with llama.cpp's results, without linking llama.cpp.
+all come with a `tokenizer.json` and you want the whole of its API. tenstok is for a program that must also
+tokenize GGUF files, in Rust, with no C++ library linked.
 
 ## Checks
 

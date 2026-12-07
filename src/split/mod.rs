@@ -1,4 +1,4 @@
-//! # Splitting text into words before BPE (llama.cpp's `unicode_regex_split`)
+//! # Splitting text into words before BPE
 //!
 //! Byte-level BPE is never run over a whole text at once. The text is first cut into "words", and BPE
 //! then merges within each word only. Which cuts are made depends on the *pre type* of the vocabulary
@@ -17,18 +17,17 @@
 //! Nothing is removed: the words, joined, are the text. A pattern only ever sees one piece, so a
 //! lookahead or `$` at the end of a piece behaves as at the end of the text.
 //!
-//! A pattern is answered in one of two ways, as in llama.cpp:
+//! A pattern is answered in one of two ways:
 //!
 //! | file | answers |
 //! |---|---|
-//! | `custom.rs` | the patterns llama.cpp has a hand-written function for (Llama 3, Qwen, GPT-2, line feeds) |
-//! | `stl.rs` | every other pattern, through a regex engine made to behave like llama.cpp's `std::regex` |
+//! | `custom.rs` | the patterns that have a hand-written function (Llama 3, Qwen, GPT-2, line feeds) |
+//! | `stl.rs` | every other pattern, through a regex engine for the ECMAScript grammar of C++ `std::regex` |
 //!
 //! This file holds what the two share (the character classes) and [`Splitter`], which applies the
 //! patterns of one pre type in order.
 //!
-//! The patterns are llama.cpp's, one list for each pre type ([`crate::pre`]), and the cutting is its
-//! `unicode_regex_split`.
+//! The patterns come in one list for each pre type ([`crate::pre`]).
 //!
 //! ## Character classes
 //!
@@ -37,10 +36,9 @@
 //!   U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, U+3000.
 //! - *lowercase*: UnicodeData's simple mapping, one code point to one.
 //!
-//! All three are the Unicode data compiled into llama.cpp (`src/generated/unicode.rs`, made from Unicode's own
-//! database). They are not the system's or the Rust standard library's. llama.cpp's answer for a code point never
-//! changes with the machine, and a code point assigned after its tables were made is unassigned to it. The classes
-//! are those of Unicode 15.1.0, as llama.cpp's are at the commit this follows.
+//! All three come from fixed tables (`src/generated/unicode.rs`, made from Unicode's own database), not from the
+//! system or the Rust standard library. So the answer for a code point never changes with the machine, and a code
+//! point assigned after the tables' Unicode version is unassigned here. The classes are those of Unicode 15.1.0.
 //!
 //! ## Not covered
 //!
@@ -64,7 +62,7 @@ struct Flags {
     any: bool,
 }
 
-/// The first letter of a Unicode general category, as far as llama.cpp's regex path tells them apart.
+/// The first letter of a Unicode general category, as far as the regex path tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Category {
     /// N*: Nd, Nl, No.
@@ -81,7 +79,7 @@ enum Category {
     Other,
 }
 
-/// The class of one character in llama.cpp's tables.
+/// The class of one character in the Unicode tables.
 fn category(c: char) -> Category {
     // The run that holds `c` is the last one starting at or before it. There always is one: the
     // first run starts at 0 (a test checks that).
@@ -108,12 +106,12 @@ fn flags(c: char) -> Flags {
     }
 }
 
-/// Whether `c` is in llama.cpp's whitespace set (see the module header).
+/// Whether `c` is in the whitespace set (see the module header).
 pub(crate) fn is_llama_whitespace(c: char) -> bool {
     WHITESPACE.binary_search(&u32::from(c)).is_ok()
 }
 
-/// llama.cpp's lowercase of one character (`unicode_tolower`). A character
+/// The lowercase of one character, by UnicodeData's simple mapping. A character
 /// with no entry is its own lowercase.
 pub(crate) fn lower(c: char) -> char {
     match LOWERCASE.binary_search_by_key(&u32::from(c), |&(from, _)| from) {
@@ -138,12 +136,12 @@ enum Cutter {
     Newlines,
     /// `unicode_regex_split_custom_raon`.
     Raon,
-    /// Any pattern llama.cpp gives to `std::regex`.
+    /// Any other pattern, run by the regex engine of `stl.rs`.
     Stl(stl::Pattern),
 }
 
 impl Cutter {
-    /// Chooses the cutter for one pattern, as llama.cpp's `unicode_regex_split` does.
+    /// Chooses the cutter for one pattern: a hand-written splitter when its text is on the list, else the regex.
     fn new(pattern: &str) -> Result<Self, String> {
         // A pattern whose exact text is on a fixed list is not
         // given to a regex engine; a hand-written function runs.
@@ -216,9 +214,9 @@ impl Splitter {
     /// # Errors
     ///
     /// A sentence fragment that says why the pre type cannot be split here, for the caller to put
-    /// after the name of the pre type: one of its patterns goes to a llama.cpp function that
-    /// is not implemented here, mixes Unicode classes with non-ASCII characters (llama.cpp
-    /// throws for those too), or uses a regex construct `stl.rs` does not know.
+    /// after the name of the pre type: one of its patterns goes to a hand-written splitter that
+    /// is not implemented here, mixes Unicode classes with non-ASCII characters (which the collapsed
+    /// text of `stl.rs` cannot match), or uses a regex construct `stl.rs` does not know.
     pub fn new(pre_type: &PreType) -> std::result::Result<Self, String> {
         let cutters = pre_type.regex_exprs.iter().map(|pattern| Cutter::new(pattern)).collect::<Result<_, _>>()?;
         Ok(Self { cutters, byte_encode: pre_type.byte_encode })

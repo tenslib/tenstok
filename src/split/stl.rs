@@ -1,8 +1,8 @@
-//! # The split patterns llama.cpp gives to `std::regex` (`unicode_regex_split_stl`)
+//! # The split patterns run with the meaning of C++ `std::regex`
 //!
-//! A split pattern with no hand-written function (`custom.rs`) is run by llama.cpp through the C++
-//! standard library's regex engine. That engine has no Unicode classes, so llama.cpp prepares both the
-//! pattern and the text first, in one of two ways:
+//! A split pattern with no hand-written function (`custom.rs`) is written for the C++ standard library's
+//! regex engine. That engine has no Unicode classes, so both the pattern and the text are prepared
+//! first, in one of two ways:
 //!
 //! ```text
 //!   pattern has \p{L}, \p{N}, \p{P}, \p{M}, \p{S}        pattern has none of them
@@ -18,14 +18,14 @@
 //!                         the lengths of the matches and of the gaps between them
 //! ```
 //!
-//! This is what llama.cpp's `unicode_regex_split` does for a pattern it has no function of its own for: it
-//! collapses the text and the pattern, then cuts with `std::regex` (`unicode_regex_split_stl`).
+//! On either path the text has one unit per codepoint, so the lengths the regex gives are the codepoint lengths
+//! of the words in the original text.
 //!
 //! ## The regex engine
 //!
 //! The patterns are run with the `fancy-regex` crate, whose syntax is not ECMAScript. So the
-//! prepared pattern is parsed here, as far as the ECMAScript grammar of libstdc++ (the standard library
-//! llama.cpp is normally built with on Linux) is needed, and written out again in a form whose meaning
+//! prepared pattern is parsed here, as far as the ECMAScript grammar of libstdc++ (GCC's C++ standard
+//! library) is needed, and written out again in a form whose meaning
 //! does not depend on the Rust engine's own reading of classes and escapes:
 //!
 //! | in the pattern | written out as |
@@ -33,7 +33,7 @@
 //! | a literal character, `\r \n \t \f \v`, `\xHH`, `\uHHHH`, an escaped punctuation character | `\x{...}` |
 //! | `\s` `\d` `\w` and `\S` `\D` `\W` | explicit ASCII classes: `std::regex` in the C locale is ASCII-only |
 //! | `[...]`, `[^...]` | the same set as numeric ranges, read with libstdc++'s rules for `-` |
-//! | `(...)`, `(?:...)` | `(?:...)`: llama.cpp compiles with `nosubs`, so no group captures |
+//! | `(...)`, `(?:...)` | `(?:...)`: the patterns are compiled with `nosubs`, so no group captures |
 //! | `(?=...)`, `(?!...)` | the same |
 //! | `$` | `\z`: the end of the piece, never a line end |
 //! | `?` `*` `+` `{n}` `{n,}` `{n,m}` | the same |
@@ -43,17 +43,17 @@
 //!
 //! DECISION: a construct that is not in the table above is refused when the pattern is compiled
 //! (`^`, `.`, `\b`, back-references, lazy quantifiers, POSIX classes such as `[[:alpha:]]`, and
-//! others). No pattern of llama.cpp's uses one at the commit this library follows; a test compiles them all. Refusing means
-//! a later commit with a new construct fails loudly at load, where guessing its meaning could split text
-//! differently from llama.cpp without anyone noticing.
+//! others). No pattern of the pre-type table uses one; a test compiles them all. Refusing means a new
+//! pattern with such a construct fails loudly at load, where guessing its meaning could split text wrongly
+//! without anyone noticing.
 //!
 //! The text is given to the engine as a string of one character per codepoint: on the collapsed path
 //! the "bytes" are the characters U+0000 to U+00FF.
 //!
 //! ## Empty matches
 //!
-//! One pattern of the pin (SUPERBPE's `(?=(\d{3})+(?!\d))`) matches only the empty string. llama.cpp
-//! walks matches with `std::regex_iterator`, which after an empty match at `p` first tries for a
+//! One pattern of the pre-type table (SUPERBPE's `(?=(\d{3})+(?!\d))`) matches only the empty string. Matches
+//! are walked as `std::regex_iterator` walks them: after an empty match at `p` it first tries for a
 //! non-empty match starting exactly at `p`, and then searches from `p + 1`. For a pattern that can
 //! match *only* the empty string the first try cannot succeed, so searching from `p + 1` is the whole
 //! rule, and that is what [`Pattern::cut`] does. A pattern that could match both the empty string and
@@ -65,13 +65,13 @@
 //! ## Not covered
 //!
 //! - MSVC's `std::regex`, which may behave differently. This follows libstdc++.
-//! - A locale other than "C" in the llama.cpp process, where `\s`, `\d` and `\w` could match more.
+//! - A `std::regex` locale other than "C", where `\s`, `\d` and `\w` could match more.
 
 use fancy_regex::Regex;
 
 use super::{Category, category, is_llama_whitespace};
 
-/// The Unicode class names llama.cpp knows, and the category each stands for.
+/// The Unicode class names a pattern may use, and the category each stands for.
 ///
 /// The five letter sub-classes all become the plain letter
 /// class, so `\p{Lu}` and `\p{Ll}` match the same characters.
@@ -208,7 +208,7 @@ enum Pending {
 struct Translator {
     source: Vec<char>,
     pos: usize,
-    /// True on the collapsed path, where the engine llama.cpp uses compares signed bytes.
+    /// True on the collapsed path, where libstdc++'s engine compares signed bytes.
     collapsed: bool,
     out: String,
 }
@@ -579,12 +579,12 @@ pub(super) struct Pattern {
 }
 
 impl Pattern {
-    /// Prepares `expr`, a pattern as it is written in llama.cpp's source.
+    /// Prepares `expr`, a pattern as the pre-type table writes it.
     ///
     /// # Errors
     ///
     /// A sentence fragment that says why the pattern cannot be run: it mixes Unicode classes with
-    /// non-ASCII characters (llama.cpp throws for that as well), it uses a construct outside the
+    /// non-ASCII characters (which the collapsed text cannot match), it uses a construct outside the
     /// table of the module header, or it can match both the empty string and some text.
     pub(super) fn compile(expr: &str) -> Result<Self, String> {
         let quoted = |reason: String| format!("its split pattern {expr:?} cannot be run: {reason}");

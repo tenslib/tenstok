@@ -6,9 +6,9 @@
 //!
 //! Looking at every pair again after each merge takes time quadratic in the word's length, and a word can be a
 //! whole prompt (a SentencePiece vocabulary does not cut text into words). So the pairs wait in a priority queue
-//! over a linked list of symbols, as llama.cpp and the tokenizers library do it: a merge puts the two new pairs it
-//! makes into the queue, and a pair whose symbols have changed since it was queued is passed over when it comes
-//! out. The result is the same as the plain method's, in time `n log n`.
+//! over a linked list of symbols: a merge puts the two new pairs it makes into the queue, and a pair whose symbols
+//! have changed since it was queued is passed over when it comes out. The result is the same
+//! as the plain method's, in time `n log n`.
 
 // UPSTREAM llama.cpp f6d944f6d5d3 src/llama-vocab.cpp `llm_tokenizer_spm_session::tokenize` and
 // `llm_tokenizer_bpe_session::tokenize` (their `work_queue`); tokenizers a73dbb3f65b2

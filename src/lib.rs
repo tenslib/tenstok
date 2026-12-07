@@ -4,15 +4,15 @@
 //! two. Every model comes with its own tokenizer, stored either in the GGUF file's metadata or in a
 //! Hugging Face `tokenizer.json`.
 //!
-//! | source | module | behaves as |
+//! | source | module | gives the ids of |
 //! |---|---|---|
-//! | GGUF `tokenizer.ggml.*` keys | [`gguf`] | llama.cpp |
+//! | GGUF `tokenizer.ggml.*` keys | [`gguf`] | the GGUF vocabulary, by its model and pre type |
 //! | Hugging Face `tokenizer.json` | [`hf`] | transformers (the tokenizers library) |
 //! | its sidecar files (`tokenizer_config.json`, ...) | [`hf_sidecars`] | transformers |
-//! | a directory with only a SentencePiece `tokenizer.model` | [`hf_vocab`], then [`gguf`] | llama.cpp on the file its converter makes of the directory |
+//! | a directory with only a SentencePiece `tokenizer.model` | [`hf_vocab`], then [`gguf`] | the GGUF vocabulary a conversion of the directory holds |
 //!
-//! The helpers [`bytes`] (the GPT-2 byte table) and [`split`] (cutting text into words before BPE, as
-//! llama.cpp does for each of its pre-tokenizer types) are shared by the byte-level BPE
+//! The helpers [`bytes`] (the GPT-2 byte table) and [`split`] (cutting text into words before BPE, with
+//! the patterns of each GGUF pre type) are shared by the byte-level BPE
 //! implementations.
 //!
 //! [`Tokenizer`] is the one type over all of them, and [`Tokenizer::open`] makes it from a GGUF file or a model
@@ -72,7 +72,7 @@ pub(crate) fn read_at_most(path: &std::path::Path, max_bytes: u64) -> Result<Opt
 /// A tokenizer, from whichever source the model provides.
 #[derive(Debug, Clone)]
 pub enum Tokenizer {
-    /// Built from a GGUF file's metadata; behaves as llama.cpp.
+    /// Built from a GGUF file's metadata.
     Gguf(Box<gguf::GgufTokenizer>),
     /// Built from a Hugging Face `tokenizer.json`; behaves as the `tokenizers` library.
     Hf(Box<hf::HfTokenizer>),
@@ -149,7 +149,7 @@ impl Tokenizer {
         }
     }
 
-    /// The text of one token on its own, special tokens included (llama.cpp's `token_to_piece`): what a grammar
+    /// The text of one token on its own, special tokens included: what a grammar
     /// reads a token as ([`crate::grammar::Vocabulary`]). Bytes, as a token can end inside a UTF-8 character.
     pub fn piece(&self, id: u32) -> Vec<u8> {
         match self {
@@ -256,7 +256,7 @@ impl StreamDecoder {
     }
 
     /// The tokens `ids` are given as their text though they are control tokens, which are otherwise left out: the
-    /// markers a reply format reads (llama.cpp's preserved tokens).
+    /// markers a reply format reads (a chat format's preserved tokens).
     pub fn keep(&mut self, ids: Vec<u32>) {
         self.kept = ids;
     }

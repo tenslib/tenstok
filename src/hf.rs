@@ -106,37 +106,67 @@ struct AddedToken {
 #[derive(Debug, Clone, Default)]
 struct AddedSet {
     tokens: Vec<AddedToken>,
-    /// First byte of the content to the indexes of the tokens that start with it, longest first.
-    by_first_byte: HashMap<u8, Vec<usize>>,
+    /// The tokens' texts as a byte trie: node 0 is the root; each node lists its children by byte, sorted, and the
+    /// first token (in the set's order) whose whole text ends there. Searching from a byte then costs at most the
+    /// longest text, however many tokens share their first bytes (5,000 added tokens all starting with `<` made
+    /// each `<` of the input try them one by one).
+    nodes: Vec<TrieNode>,
+}
+
+/// A node of [`AddedSet`]'s trie.
+#[derive(Debug, Clone, Default)]
+struct TrieNode {
+    /// (byte, node), sorted by byte.
+    children: Vec<(u8, u32)>,
+    /// The first token whose text ends here.
+    token: Option<usize>,
 }
 
 impl AddedSet {
     fn new(tokens: Vec<AddedToken>) -> Self {
-        let mut by_first_byte: HashMap<u8, Vec<usize>> = HashMap::new();
+        let mut nodes = vec![TrieNode::default()];
         for (i, token) in tokens.iter().enumerate() {
-            // A token with empty content can never match; leaving it out of the index says so.
-            if let Some(&first) = token.content.as_bytes().first() {
-                by_first_byte.entry(first).or_default().push(i);
+            // A token with empty content can never match; leaving it out of the trie says so.
+            if token.content.is_empty() {
+                continue;
             }
+            let mut node = 0usize;
+            for &byte in token.content.as_bytes() {
+                node = match nodes[node].children.binary_search_by_key(&byte, |&(b, _)| b) {
+                    Ok(at) => nodes[node].children[at].1 as usize,
+                    Err(at) => {
+                        let next = nodes.len();
+                        nodes[node].children.insert(at, (byte, next as u32));
+                        nodes.push(TrieNode::default());
+                        next
+                    }
+                };
+            }
+            nodes[node].token.get_or_insert(i);
         }
-        for bucket in by_first_byte.values_mut() {
-            bucket.sort_by_key(|&i| std::cmp::Reverse(tokens[i].content.len()));
-        }
-        AddedSet { tokens, by_first_byte }
+        AddedSet { tokens, nodes }
     }
 
     /// The first match at or after byte `from`: the one that starts leftmost, and among those at that
-    /// position the longest. Returns the token and the byte range.
+    /// position the longest (of two tokens with the same text, the first). Returns the token and the byte range.
     fn leftmost_longest(&self, text: &str, from: usize) -> Option<(&AddedToken, usize, usize)> {
         let haystack = text.as_bytes();
+        let root = &self.nodes[0];
         for start in from..haystack.len() {
-            let Some(bucket) = self.by_first_byte.get(&haystack[start]) else { continue };
-            // The bucket is sorted longest first, so the first hit is the longest.
-            for &i in bucket {
-                let content = self.tokens[i].content.as_bytes();
-                if haystack[start..].starts_with(content) {
-                    return Some((&self.tokens[i], start, start + content.len()));
+            if root.children.binary_search_by_key(&haystack[start], |&(b, _)| b).is_err() {
+                continue;
+            }
+            let (mut node, mut longest) = (0usize, None);
+            for (end, &byte) in haystack.iter().enumerate().skip(start) {
+                let children = &self.nodes[node].children;
+                let Ok(at) = children.binary_search_by_key(&byte, |&(b, _)| b) else { break };
+                node = children[at].1 as usize;
+                if let Some(token) = self.nodes[node].token {
+                    longest = Some((token, end + 1));
                 }
+            }
+            if let Some((token, end)) = longest {
+                return Some((&self.tokens[token], start, end));
             }
         }
         None
@@ -1107,6 +1137,7 @@ impl HfTokenizer {
     }
 
     /// Sets the BOS and EOS tokens. tokenizer.json does not name them; the files beside it do.
+    #[doc(hidden)]
     pub fn set_bos_eos(&mut self, bos: Option<u32>, eos: Option<u32>) {
         self.bos = bos;
         self.eos = eos;
@@ -1126,6 +1157,7 @@ impl HfTokenizer {
     /// config flags win over the stored post_processor."
     ///
     /// A flag that is set while its token is unknown adds nothing.
+    #[doc(hidden)]
     pub fn rebuild_template(&mut self, add_bos: bool, add_eos: bool) {
         let mut pieces = Vec::new();
         if let Some(bos) = self.bos.filter(|_| add_bos) {
@@ -1205,12 +1237,13 @@ impl HfTokenizer {
     }
 
     /// Runs a normalizer given as tokenizer.json gives it (a `Sequence` and its members) on `text`, outside any
-    /// tokenizer: llama.cpp's converter normalizes each token's text for DeepSeek-V4.1's Engram token map with a
-    /// normalizer of its own.
+    /// tokenizer: DeepSeek-V4.1's Engram token map is made by normalizing each token's text with a normalizer of
+    /// its own.
     ///
     /// # Errors
     ///
     /// As [`HfTokenizer::from_json`] for a normalizer it does not read.
+    #[doc(hidden)]
     pub fn normalize_str(normalizer: &Value, text: &str, path: &Path) -> Result<String> {
         let loader = Loader { path, legacy: false, warnings: Vec::new() };
         match loader.normalizer(normalizer)? {
@@ -1371,6 +1404,7 @@ impl HfTokenizer {
     }
 
     /// [`HfTokenizer::decode`], with the tokens `kept` given as their text whatever `unparse_special` says.
+    #[doc(hidden)]
     pub fn decode_keeping(&self, ids: &[u32], _remove_special: bool, unparse_special: bool, kept: &[u32]) -> Vec<u8> {
         let skip_special_tokens = !unparse_special;
         let added = |id: u32| self.added_by_id.get(&id).map(|&i| &self.added[i]);
@@ -1418,9 +1452,9 @@ impl HfTokenizer {
 
 impl HfTokenizer {
     /// The bytes of one token on its own, a special token as its text: what a grammar reads a token as
-    /// ([`crate::grammar::Vocabulary`]; for a GGUF file, llama.cpp's `token_to_piece`).
+    /// ([`crate::grammar::Vocabulary`]; for a GGUF file, [`crate::gguf::GgufTokenizer::token_piece`]).
     ///
-    /// DECISION: grammars are llama.cpp's, and a `tokenizer.json` has no text of one token for a
+    /// DECISION: a grammar reads each token's own text, and a `tokenizer.json` has no text of one token for a
     /// decoder that works on the whole list: Metaspace and Strip take the space off the first token, Fuse joins
     /// before that. A token's text is taken as what it adds after another token (the decoding of the token twice,
     /// less its decoding once), and a `<0xNN>` token of a ByteFallback decoder as its byte. For the vocabularies
@@ -2040,5 +2074,57 @@ pub(super) mod tests {
         ] {
             assert_eq!(HfTokenizer::normalize_str(&n, text, path).unwrap(), want, "{text:?}");
         }
+    }
+
+    /// The added tokens' trie finds what a search of every token at every position finds: the leftmost start, the
+    /// longest token there, the first of tokens with the same text; and 5,000 tokens sharing their first byte cost
+    /// nothing like 5,000 tries for each byte of the input.
+    #[test]
+    fn added_tokens_are_found_leftmost_and_longest() {
+        let token = |id: u32, content: &str| AddedToken {
+            id,
+            content: content.into(),
+            single_word: false,
+            lstrip: false,
+            rstrip: false,
+            normalized: false,
+            special: true,
+        };
+        let tokens = vec![
+            token(0, "<a>"),
+            token(1, "<a>b"),
+            token(2, "<"),
+            token(3, "<a>"),
+            token(4, ""),
+            token(5, "b<"),
+            token(6, "<ab"),
+        ];
+        let set = AddedSet::new(tokens.clone());
+        let direct = |text: &str, from: usize| -> Option<(u32, usize, usize)> {
+            (from..text.len()).find_map(|start| {
+                let mut best: Option<(u32, usize)> = None;
+                for t in &tokens {
+                    if !t.content.is_empty()
+                        && text.as_bytes()[start..].starts_with(t.content.as_bytes())
+                        && best.is_none_or(|(_, len)| t.content.len() > len)
+                    {
+                        best = Some((t.id, t.content.len()));
+                    }
+                }
+                best.map(|(id, len)| (id, start, start + len))
+            })
+        };
+        for text in ["x<a>by", "<ab<a><", "b<a>b", "nothing", "<<a", ""] {
+            for from in 0..=text.len() {
+                let found = set.leftmost_longest(text, from).map(|(t, s, e)| (t.id, s, e));
+                assert_eq!(found, direct(text, from), "{text:?} from {from}");
+            }
+        }
+        let many: Vec<AddedToken> = (0..5000).map(|i| token(i, &format!("<tok{i}>"))).collect();
+        let set = AddedSet::new(many);
+        let text = "<".repeat(100_000);
+        let started = std::time::Instant::now();
+        assert!(set.leftmost_longest(&text, 0).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_millis(500), "{:?}", started.elapsed());
     }
 }

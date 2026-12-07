@@ -1,12 +1,12 @@
-//! # End-of-generation tokens and token-attribute overrides (as llama.cpp's vocabulary loader does)
+//! # End-of-generation tokens and token-attribute overrides, made when a GGUF vocabulary is loaded
 //!
 //! A model signals that its reply is finished by producing a special token. A runtime must know which
 //! tokens mean that, or the model runs on past the end of its turn. GGUF files name some of them
 //! (`tokenizer.ggml.eos_token_id`, `eot_token_id`, `eom_token_id`), but many files leave them out or get
-//! the token types wrong. llama.cpp therefore also recognises a fixed list of token *texts* when it
-//! loads a vocabulary, and corrects the attributes of those tokens as it goes.
+//! the token types wrong. So a fixed list of token *texts* is also recognised when a vocabulary is
+//! loaded, and the attributes of those tokens are corrected as it goes.
 //!
-//! The steps are llama.cpp's, in its order (the end of `llama_vocab::impl::load`).
+//! The steps, in their order:
 //!
 //! ```text
 //!   token texts + attributes + ids from keys
@@ -26,8 +26,8 @@
 //! The corrected attributes matter beyond stopping: the tokenizer carves CONTROL and USER_DEFINED
 //! tokens out of text before tokenising, so this runs before any text is encoded.
 //!
-//! llama.cpp has one more line, for the SOPRANO pre-tokenizer type: its EOS token joins the set. Step 5 adds the
-//! EOS token for every vocabulary, so that line changes nothing and has no code here.
+//! The SOPRANO pre-tokenizer type also puts its EOS token in the set. Step 5 adds the EOS token for every
+//! vocabulary, so that needs no code of its own here.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -150,7 +150,7 @@ pub(super) struct KeyIds {
 
 /// Corrects `attrs` in place and returns the end-of-generation set, in id order.
 ///
-/// `by_text` maps each token text to its id, as llama.cpp's `token_to_id` does. `flint` says that the
+/// `by_text` maps each token text to its id (no two tokens share a text). `flint` says that the
 /// pre-tokenizer type is FLINT, which has two more end-of-generation texts.
 // UPSTREAM llama.cpp f6d944f6d5d3 src/llama-vocab.cpp llama_vocab::impl::load (the special tokens found by their
 // text, and the set of end-of-generation tokens).
@@ -237,7 +237,7 @@ pub(super) fn load(
     set.into_iter().collect()
 }
 
-/// The three names llama.cpp looks at to decide the strip attributes; each is empty when its key is
+/// The three names looked at to decide the strip attributes; each is empty when its key is
 /// absent.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Names<'a> {
@@ -249,7 +249,8 @@ pub(super) struct Names<'a> {
     pub name: &'a str,
 }
 
-/// Sets LSTRIP and RSTRIP on a few tokens, chosen by the model's name, as llama.cpp does. It runs after [`load`]. Returns a warning to pass on, if there is one.
+/// Sets LSTRIP and RSTRIP on a few tokens, chosen by the model's name. It runs after [`load`]. Returns a warning to
+/// pass on, if there is one.
 ///
 /// LSTRIP on a token means that whitespace before it in a text is dropped when the token is carved
 /// out; RSTRIP the same for whitespace after it.
@@ -257,7 +258,7 @@ pub(super) struct Names<'a> {
 /// # Errors
 ///
 /// A message when the name says Phi-3 and one of the four tokens that case names is not in the
-/// vocabulary. llama.cpp fails the load there.
+/// vocabulary.
 pub(super) fn strip_attributes(
     attrs: &mut [TokenAttrs],
     by_text: &HashMap<String, u32>,

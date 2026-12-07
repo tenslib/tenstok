@@ -1,9 +1,9 @@
-//! # A SentencePiece directory's tokenizer, as llama.cpp's converter would write it
+//! # A SentencePiece directory's tokenizer, as a GGUF conversion of it would hold it
 //!
 //! Some Hugging Face model directories have no `tokenizer.json`, only a SentencePiece
 //! `tokenizer.model` and a few JSON files. This module turns such a directory into the GGUF tokenizer
 //! keys (`tokenizer.ggml.tokens`, `scores`, `token_type`, the special ids, the chat template, ...)
-//! that llama.cpp's `convert_hf_to_gguf.py` would write for it. `tokenizer::gguf` then tokenises with
+//! that the usual Hugging Face to GGUF converter would write for it. `tokenizer::gguf` then tokenises with
 //! those keys as it does for any GGUF file.
 //!
 //! ```text
@@ -14,22 +14,22 @@
 //!   chat_template.jinja ... ---+
 //! ```
 //!
-//! This follows llama.cpp's converter step by step, so that the keys are the ones it would write.
+//! This follows the converter step by step, so that the keys are the ones it would write.
 //!
 //! ## Why the converter's way, and not the SentencePiece library's
 //!
-//! DECISION: a directory without `tokenizer.json` is tokenised as llama.cpp tokenises the file its
-//! converter makes from the directory, not as transformers tokenises the directory.
+//! DECISION: a directory without `tokenizer.json` is tokenised as the GGUF file the converter makes from
+//! the directory is tokenised, not as transformers tokenises the directory.
 //!
 //! - It can be checked end to end: the keys against the converter's own output, and the token ids against
-//!   llama.cpp.
-//! - It is how such a directory is used in practice: converted, then run with llama.cpp.
+//!   those of the converted file.
+//! - It is how such a directory is used in practice: converted to a GGUF file, then run.
 //! - transformers' way would need the tokenizer classes it wraps around the SentencePiece library, which decide
 //!   how special tokens, the leading space and the `legacy` flag are handled, each class in its own way.
 //!
-//! The two ways can give different ids for the same text (llama.cpp's SentencePiece-style encoder makes no claim
-//! to equal the library's). A directory that has a `tokenizer.json` is not affected: that file is read by
-//! [`crate::hf`], as transformers reads it.
+//! The two ways can give different ids for the same text (a GGUF vocabulary's SentencePiece-style merging makes
+//! no claim to equal the SentencePiece library's). A directory that has a `tokenizer.json` is not affected: that
+//! file is read by [`crate::hf`], as transformers reads it.
 //!
 //! ## Not covered
 //!
@@ -76,7 +76,7 @@ const SPECIAL_KEYS: [(&str, &str); 8] = [
     ("eom", "eom_token_id"),
 ];
 
-/// The special-token types gguf-py's `SpecialVocab` looks for unless told otherwise.
+/// The special-token types the converter looks for unless told otherwise.
 const DEFAULT_TYPES: [&str; 7] = ["bos", "eos", "unk", "sep", "pad", "cls", "mask"];
 
 /// `does_token_look_special` of the converter: a text that is marked as a control token whatever its
@@ -392,9 +392,10 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// `special_vocab` (gguf-py SpecialVocab): the chat template, `clean_spaces`, the `add_*_token` flags and the special ids;
-/// with `tokenizer_json` (the directory's parsed `tokenizer.json`), also its normalizer and pre-tokenizer keys and what its
-/// post-processor says about which special tokens are added (the merges are not loaded: `load_merges` false).
+/// The converter's special vocabulary: the chat template, `clean_spaces`, the `add_*_token` flags and the special
+/// ids; with `tokenizer_json` (the directory's parsed `tokenizer.json`), also its normalizer and pre-tokenizer keys
+/// and what its post-processor says about which special tokens are added (the merges are not loaded: `load_merges`
+/// false).
 ///
 /// `n_vocab` bounds the ids when it is given; `types` are the special-token types looked for.
 fn special_vocab(

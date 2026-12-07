@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- Added tokens are found through a byte trie: the leftmost and longest, as before, in time bounded by the longest
+  token's text. A tokenizer with thousands of added tokens sharing a first byte made each such byte of the input try
+  them all (100 KB of `<` against 5,000: 1.7 s; now milliseconds).
+- `HfTokenizer::normalize_str`, `set_bos_eos`, `rebuild_template` and the two `decode_keeping` are hidden from the
+  documentation: they serve the other tens libraries and are not part of the interface.
+- The README example's test removes the directories it writes.
+- The documentation describes the library in its own terms.
+
 ## 0.3.0
 
 The first public release.

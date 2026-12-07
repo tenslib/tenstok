@@ -1,10 +1,10 @@
-//! # The hand-written word splitters (llama.cpp's `unicode_regex_split_custom_*`)
+//! # The hand-written word splitters (`unicode_regex_split_custom_*`)
 //!
-//! For a few split patterns llama.cpp does not run a regex engine. It compares the pattern text with a
-//! fixed list and, on a match, runs a hand-written function that gives the same words as the pattern
-//! would (`src/unicode.cpp`). This file has those functions:
+//! A few split patterns are not run through a regex engine. The pattern text is compared with a
+//! fixed list and, on a match, a hand-written function runs that gives the same words as the pattern
+//! would. This file has those functions:
 //!
-//! | function here | llama.cpp function | pattern |
+//! | function here | splitter name ([`crate::pre::custom_splitter`]) | pattern |
 //! |---|---|---|
 //! | [`split_llama3_qwen2`] | `_llama3`, `_qwen2`, `_qwen35`, `_k2_horizon` | the Llama 3 / Qwen pattern below |
 //! | [`split_gpt2`] | `_gpt2` | the GPT-2 pattern below |
@@ -37,12 +37,12 @@
 //!   |\s+(?!\S)                          spaces not followed by a non-space
 //! ```
 //!
-//! Each function follows llama.cpp's function for the same pattern (`unicode_regex_split_custom_gpt2`, `_llama3`,
-//! `_qwen2` and the others of its `src/unicode.cpp`) step by step, with llama.cpp's character classes.
+//! Each function walks the text character by character, with the character classes of the parent module (Unicode
+//! 15.1.0, see its header).
 
 use super::{Flags, flags, lower};
 
-/// A text being cut into words: the positions are characters (code points), as in llama.cpp's functions.
+/// A text being cut into words: the positions are characters (code points), not bytes.
 struct Scan<'a> {
     text: &'a str,
     chars: Vec<char>,
@@ -91,10 +91,10 @@ impl<'a> Scan<'a> {
     }
 }
 
-/// Splits `text` into words the way llama.cpp does for the Llama 3 and Qwen patterns.
+/// Splits `text` into words by the Llama 3 and Qwen patterns.
 ///
 /// `max_digits` is how many digits one word may hold: 3 for the `_llama3` and `_k2_horizon`
-/// functions, 1 for `_qwen2` and `_qwen35`. `marks` is true for `_qwen35` only, where a combining mark
+/// splitters, 1 for `_qwen2` and `_qwen35`. `marks` is true for `_qwen35` only, where a combining mark
 /// (category M) counts as a letter. `k2` is true for `_k2_horizon` only: a mark, U+200C and U+200D
 /// continue a run of letters without being letters for the punctuation alternative, and the `s` of
 /// a contraction may be U+017F (long s).
@@ -206,7 +206,7 @@ pub(super) fn split_llama3_qwen2(text: &str, max_digits: usize, marks: bool, k2:
     scan.words
 }
 
-/// The CJK ideograph blocks llama.cpp's `unicode_cpt_is_han` names: the unified ideographs, extensions
+/// The CJK ideograph blocks that count as Han here: the unified ideographs, extensions
 /// A to F, and the two compatibility blocks. Inclusive ranges.
 const HAN: [(u32, u32); 9] = [
     (0x4E00, 0x9FFF),
@@ -220,7 +220,7 @@ const HAN: [(u32, u32); 9] = [
     (0x2F800, 0x2FA1F),
 ];
 
-/// Splits `text` into words the way llama.cpp's `_kimi_k2` function does: runs of Han characters;
+/// Splits `text` into words as the `_kimi_k2` splitter does: runs of Han characters;
 /// words of other letters with one optional leading character and one optional English contraction;
 /// numbers in groups of up to three; punctuation; whitespace as in the Llama 3 pattern.
 ///
@@ -324,7 +324,7 @@ pub(super) fn split_kimi_k2(text: &str) -> Vec<&str> {
     scan.words
 }
 
-/// Splits `text` the way llama.cpp's `_afmoe` function does: a run of numbers is cut into groups of
+/// Splits `text` as the `_afmoe` splitter does: a run of numbers is cut into groups of
 /// three counted from its right end, so the first group has one to three. Nothing else is cut: text
 /// that is not a number stays joined to the first group of the run that follows it, and what follows
 /// the last run is one piece.
@@ -357,7 +357,7 @@ pub(super) fn split_afmoe(text: &str) -> Vec<&str> {
     scan.words
 }
 
-/// Splits `text` into words the way llama.cpp does for the RAON pre type's pattern, whose CJK ranges
+/// Splits `text` into words by the RAON pre type's pattern, whose CJK ranges
 /// are U+4E00..=U+9FA5 and U+3040..=U+30FF.
 ///
 /// The words are slices of `text`, in order, and together they are all of it.
@@ -478,7 +478,7 @@ impl Run {
     }
 }
 
-/// Splits `text` into words the way llama.cpp does for the GPT-2 pattern (`_gpt2`).
+/// Splits `text` into words by the GPT-2 pattern (`_gpt2`).
 ///
 /// The words are slices of `text`, in order, and together they are all of it.
 pub(super) fn split_gpt2(text: &str) -> Vec<&str> {

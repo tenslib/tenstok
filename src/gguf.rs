@@ -1,19 +1,19 @@
-//! # Tokenising with a GGUF vocabulary (as llama.cpp does)
+//! # Tokenising with a GGUF vocabulary
 //!
 //! A GGUF file carries its own tokenizer in metadata: `tokenizer.ggml.tokens` (the text of every
 //! token), `token_type`, `scores`, `merges`, and settings such as `add_bos_token`. This module builds
-//! a tokenizer from those keys and tokenises exactly as llama.cpp's `llama-vocab.cpp` does.
+//! a tokenizer from those keys and tokenises with it.
 //!
-//! | `tokenizer.ggml.model` | the tokenizer | llama.cpp's |
-//! |---|---|---|
-//! | `"gpt2"`, `"gemma4"` | BPE (Llama 3, Qwen, GPT-2, DeepSeek, ...) | `llm_tokenizer_bpe_session` |
-//! | `"llama"` | SentencePiece-style (Llama 2, Mistral) | `llm_tokenizer_spm_session` |
-//! | `"t5"` | SentencePiece Unigram with a charsmap (XLM-RoBERTa, bge-m3) | `llm_tokenizer_ugm_session` |
-//! | `"bert"` | WordPiece (BERT, bge) | `llm_tokenizer_wpm_session` |
+//! | `tokenizer.ggml.model` | the tokenizer |
+//! |---|---|
+//! | `"gpt2"`, `"gemma4"` | BPE (Llama 3, Qwen, GPT-2, DeepSeek, ...) |
+//! | `"llama"` | SentencePiece-style (Llama 2, Mistral) |
+//! | `"t5"` | SentencePiece Unigram with a charsmap (XLM-RoBERTa, bge-m3) |
+//! | `"bert"` | WordPiece (BERT, bge) |
 //!
-//! Beside them: ids back to text for all of them (`decode`), which tokens end a reply and the attributes llama.cpp
-//! corrects, how a BPE vocabulary cuts text into words ([`crate::split`]), and the vocabulary
-//! arrays and special-token ids as llama.cpp loads them (its defaults, what it ignores).
+//! Beside them: ids back to text for all of them (`decode`), which tokens end a reply and the token attributes
+//! corrected on loading, how a BPE vocabulary cuts text into words ([`crate::split`]), and the vocabulary
+//! arrays and special-token ids as they are loaded (each vocabulary type's defaults, the keys passed over).
 //!
 //! ```text
 //!   text -> carve out special tokens (longest first) -> for each plain-text fragment:
@@ -24,7 +24,7 @@
 //! ## What `tokenizer.ggml.pre` decides
 //!
 //! A BPE vocabulary names its *pre-tokenizer* in `tokenizer.ggml.pre`, for example `"llama-bpe"`.
-//! llama.cpp knows a fixed list of names. Each selects a *pre type* (the patterns that cut text into
+//! There is a fixed list of names. Each selects a *pre type* (the patterns that cut text into
 //! words) and may set flags. The list is a table ([`crate::pre`]); nothing about a particular name is
 //! written in this file.
 //!
@@ -35,7 +35,7 @@
 //!
 //! ## Text that cannot be tokenised
 //!
-//! For a few inputs llama.cpp has no result: it ends the whole program at an assertion.
+//! For a few inputs a GGUF vocabulary defines no result.
 //! [`GgufTokenizer::encode`] gives an error there, [`Error::CannotTokenize`]:
 //!
 //! - a word of two or more characters that holds a space, which only the pre types that keep words in
@@ -50,10 +50,10 @@
 //! ## Not covered
 //!
 //! - Other vocabulary types (`rwkv`, `plamo2`, `plamo3`, `hybriddna`, `whitespace`). Refused when loading.
-//! - llama.cpp's warning when a text already starts with BOS, or ends with EOS, and another is added
-//!   (llama.cpp only warns). The ids are the same; only the warning is missing.
-//! - The NORMALIZED and SINGLE_WORD token attributes, which llama.cpp defines and never sets when it
-//!   loads a GGUF file.
+//! - A warning when a text already starts with BOS, or ends with EOS, and another is added. The second token is
+//!   added; only the warning is missing.
+//! - The NORMALIZED and SINGLE_WORD token attributes, which are defined but never set when a GGUF file is
+//!   loaded.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -100,14 +100,14 @@ impl GgufTokenType {
     }
 }
 
-/// The attributes of a vocabulary entry: a set of flags, as llama.cpp's `llama_token_attr`.
+/// The attributes of a vocabulary entry: a set of flags.
 ///
 /// A token starts with the one attribute its `tokenizer.ggml.token_type` names. Loading can then add
 /// more: `<|im_end|>` stored as NORMAL becomes NORMAL and CONTROL, for example. A test for either of two
 /// attributes is written `attrs.has(TokenAttrs::CONTROL | TokenAttrs::UNKNOWN)`.
 ///
-/// The bit values are llama.cpp's (`include/llama.h`), so [`bits`](Self::bits) can be compared with
-/// what llama.cpp reports.
+/// The bit values are fixed (UNKNOWN is bit 0, RSTRIP bit 8), so [`bits`](Self::bits) can be stored and
+/// compared.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub struct TokenAttrs(u16);
 
@@ -142,7 +142,7 @@ impl TokenAttrs {
         (Self::RSTRIP, "RSTRIP"),
     ];
 
-    /// The set as llama.cpp's `llama_token_attr` number.
+    /// The set as a number, one bit per attribute.
     pub const fn bits(self) -> u16 {
         self.0
     }
@@ -211,7 +211,7 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
-    /// The kind of a token with these attributes. Decoding (llama.cpp's `token_to_piece`) asks
+    /// The kind of a token with these attributes. Decoding asks
     /// about the attributes in this order, so the first one found is the one that takes effect.
     fn of(attrs: TokenAttrs) -> Self {
         if attrs.has(TokenAttrs::CONTROL) {
@@ -303,7 +303,7 @@ pub struct GgufTokenizer {
     /// The file the vocabulary came from, for error messages.
     path: PathBuf,
     texts: Vec<String>,
-    /// The attributes of each token, after llama.cpp's corrections ([`crate::eog`]).
+    /// The attributes of each token, after the corrections made on loading ([`crate::eog`]).
     attrs: Vec<TokenAttrs>,
     scores: Vec<f32>,
     by_text: HashMap<String, u32>,
@@ -314,7 +314,7 @@ pub struct GgufTokenizer {
     specials: Vec<u32>,
     bos: Option<u32>,
     eos: Option<u32>,
-    /// `tokenizer.ggml.seperator_token_id` (llama.cpp's spelling): the token that ends a WordPiece text.
+    /// `tokenizer.ggml.seperator_token_id` (the key is spelled so): the token that ends a WordPiece text.
     sep: Option<u32>,
     /// `tokenizer.ggml.unknown_token_id`: what a WordPiece word that matches nothing becomes.
     unk_id: Option<u32>,
@@ -717,7 +717,7 @@ impl GgufTokenizer {
         &self.warnings
     }
 
-    /// Whether decoding takes out the spaces before punctuation and contractions (llama.cpp's `clean_spaces`).
+    /// Whether decoding takes out the spaces before punctuation and contractions (`clean_spaces`).
     pub(crate) fn cleans_spaces(&self) -> bool {
         self.clean_spaces
     }
@@ -732,7 +732,7 @@ impl GgufTokenizer {
         self.texts.get(id as usize).map(String::as_str)
     }
 
-    /// The attributes of token `id`, after the corrections llama.cpp makes when loading.
+    /// The attributes of token `id`, after the corrections made when loading.
     pub fn token_attrs(&self, id: u32) -> Option<TokenAttrs> {
         self.attrs.get(id as usize).copied()
     }
@@ -768,7 +768,7 @@ impl GgufTokenizer {
         self.add_eos
     }
 
-    /// The separator token (`tokenizer.ggml.seperator_token_id`, llama.cpp's spelling), if the vocabulary has one.
+    /// The separator token (`tokenizer.ggml.seperator_token_id`, the key spelled so), if the vocabulary has one.
     pub fn sep(&self) -> Option<u32> {
         self.sep
     }
@@ -778,7 +778,7 @@ impl GgufTokenizer {
         self.add_sep
     }
 
-    /// The tokens that end a model's reply: EOS, EOT, EOM, and the tokens llama.cpp recognises by
+    /// The tokens that end a model's reply: EOS, EOT, EOM, and the tokens recognised by
     /// their text, such as `<|im_end|>` and `<|eot_id|>`.
     pub fn end_of_generation(&self) -> &[u32] {
         &self.end_of_generation
@@ -792,10 +792,9 @@ impl GgufTokenizer {
     ///
     /// # Errors
     ///
-    /// [`Error::Unsupported`] if an SPM byte fallback needs a byte token the vocabulary does not have
-    /// (llama.cpp throws there too), or if the regex engine gives up on a BPE split pattern for this
-    /// text (it bounds the work it does; see `src/split/stl.rs`). [`Error::CannotTokenize`] for
-    /// the inputs llama.cpp has no result for (see the module header).
+    /// [`Error::Unsupported`] if an SPM byte fallback needs a byte token the vocabulary does not have,
+    /// or if the regex engine gives up on a BPE split pattern for this text (it bounds the work it does; see
+    /// `src/split/stl.rs`). [`Error::CannotTokenize`] for the inputs that have no result (see the module header).
     pub fn encode(&self, text: &str, add_special: bool, parse_special: bool) -> Result<Vec<u32>> {
         let fragments = self.carve_specials(text, parse_special);
         let mut out = Vec::new();
@@ -1113,7 +1112,7 @@ impl GgufTokenizer {
         out.extend(found);
     }
 
-    /// The error for a text that llama.cpp gives no result for.
+    /// The error for a text that has no result.
     fn cannot_tokenize(&self, detail: String) -> Error {
         Error::CannotTokenize { path: self.path.clone(), detail }
     }
@@ -1180,8 +1179,7 @@ impl GgufTokenizer {
         Ok(out)
     }
 
-    /// Splits `text` around every occurrence of a special token, each candidate in turn, longest first (llama.cpp's
-    /// `tokenizer_st_partition`).
+    /// Splits `text` around every occurrence of a special token, each candidate in turn, longest first.
     fn carve_specials<'a>(&self, text: &'a str, parse_special: bool) -> Vec<Fragment<'a>> {
         let mut fragments = if text.is_empty() { Vec::new() } else { vec![Fragment::Text(text)] };
         for &t in &self.specials {
@@ -1355,7 +1353,7 @@ impl GgufTokenizer {
         Ok(())
     }
 
-    /// Turns ids back into text bytes (llama.cpp's `llama_vocab::impl::detokenize`).
+    /// Turns ids back into text bytes.
     ///
     /// - `remove_special`: drop a leading BOS and trailing EOS that encoding would have added.
     /// - `unparse_special`: include the text of CONTROL and UNKNOWN tokens.
@@ -1366,6 +1364,7 @@ impl GgufTokenizer {
     }
 
     /// [`GgufTokenizer::decode`], with the tokens `kept` given as their text whatever `unparse_special` says.
+    #[doc(hidden)]
     pub fn decode_keeping(&self, ids: &[u32], remove_special: bool, unparse_special: bool, kept: &[u32]) -> Vec<u8> {
         let mut ids = ids;
         let mut remove_space = self.add_space_prefix;
@@ -1393,13 +1392,13 @@ impl GgufTokenizer {
         if self.clean_spaces { clean_spaces(&out) } else { out }
     }
 
-    /// The bytes of one token on its own, a special token as its text: llama.cpp's `token_to_piece(id, 0, true)`,
-    /// which is what its grammar code reads a token as.
+    /// The bytes of one token on its own, a special token as its text, with no leading space stripped: what a
+    /// grammar reads a token as.
     pub fn token_piece(&self, id: u32) -> Vec<u8> {
         self.piece(id, false, true)
     }
 
-    /// The bytes of one token (llama.cpp's `token_to_piece`). The attributes are asked about in its
+    /// The bytes of one token. The attributes are asked about in a fixed
     /// order: a token that is both NORMAL and CONTROL is treated as CONTROL.
     fn piece(&self, t: u32, lstrip: bool, special: bool) -> Vec<u8> {
         let (Some(&attrs), Some(text)) = (self.attrs.get(t as usize), self.texts.get(t as usize)) else {
@@ -1450,12 +1449,12 @@ impl GgufTokenizer {
 
 /// The byte a BYTE token stands for. Its text is normally `<0xNN>`.
 ///
-/// llama.cpp reads the two characters at offset 3 of the text as hex with C's `strtol`, and does not check the `<0x`
-/// and `>` around them. `strtol` skips leading whitespace, takes an optional sign and an optional `0x`, reads hex digits
-/// until something else, gives 0 when there are none, and the result is cut to 8 bits.
+/// The two characters at offset 3 of the text are read as hex as C's `strtol` reads them, and the `<0x` and `>`
+/// around them are not checked. `strtol` skips leading whitespace, takes an optional sign and an optional `0x`,
+/// reads hex digits until something else, gives 0 when there are none, and the result is cut to 8 bits.
 ///
-/// DECISION: `None`, and so no bytes, for a text shorter than three bytes. llama.cpp throws there;
-/// decoding here cannot fail, and such a token has no byte to give.
+/// DECISION: `None`, and so no bytes, for a text shorter than three bytes:
+/// decoding cannot fail, and such a token has no byte to give.
 fn token_to_byte(text: &str) -> Option<u8> {
     let raw = text.as_bytes();
     if raw.len() < 3 {
@@ -1513,8 +1512,8 @@ fn parse_merges(metadata: &Metadata) -> std::result::Result<HashMap<String, u32>
     Ok(ranks)
 }
 
-/// As llama.cpp's `unicode_cpt_from_utf8` counts them: the bytes of the UTF-8 sequence that starts at `i`, 0 when
-/// llama.cpp's reader throws (a bad continuation byte, a truncated or overlong sequence).
+/// The length in bytes of the UTF-8 sequence that starts at `i`, or 0 when there is none (a bad lead or continuation
+/// byte, a truncated or overlong sequence, a value past U+10FFFF). Surrogates count as characters.
 fn utf8_seq_len(data: &[u8], i: usize) -> usize {
     let b = data[i];
     if b < 0x80 {
@@ -1540,13 +1539,13 @@ fn utf8_seq_len(data: &[u8], i: usize) -> usize {
     if [0x80u32, 0x800, 0x10000][k - 2] <= cp && cp <= 0x10FFFF { k } else { 0 }
 }
 
-/// The words of a text for a WordPiece vocabulary (llama.cpp's `preprocess`).
+/// The words of a text for a WordPiece vocabulary.
 ///
 /// With `strip_accents`, each code point is first replaced by the first code
 /// point of its canonical decomposition, and marks (category M) are dropped. Whitespace ends a word. U+0000, U+FFFD and
 /// control code points (Cc, Cf, Co, Cs) are dropped. With `lowercase` each remaining code point takes its lowercase. A
 /// punctuation code point (P), an ASCII symbol (S below U+007F) or a code point in one of eight CJK ranges is a word
-/// of its own; the sixth CJK range starts at U+2B920 in llama.cpp, where the Unicode block starts at U+2B820.
+/// of its own; the sixth CJK range starts at U+2B920 here, where the Unicode block starts at U+2B820.
 fn wpm_words(text: &str, lowercase: bool, strip_accents: bool) -> Vec<String> {
     use unicode_general_category::{GeneralCategory as C, get_general_category};
     const CJK: [(u32, u32); 8] = [
@@ -1637,7 +1636,7 @@ impl Ord for Higher {
     }
 }
 
-/// Undoes the spaces a tokenizer put before punctuation and contractions (llama.cpp's `clean_spaces`).
+/// Undoes the spaces a tokenizer put before punctuation and contractions.
 fn clean_spaces(text: &[u8]) -> Vec<u8> {
     let mut out = text.to_vec();
     for (pattern, replacement) in [(&b" ?"[..], &b"?"[..]), (b" !", b"!"), (b" .", b"."), (b" ,", b",")] {

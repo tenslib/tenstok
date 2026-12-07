@@ -1,15 +1,37 @@
 //! The README's use, on files these tests write: a tokenizer opened from a GGUF file and from a model directory,
 //! text encoded and decoded, a reply decoded token by token, and what is refused.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tenstok::{Error, StreamDecoder, Tokenizer};
 
-/// An empty directory of this test's own under the system's temporary one.
-fn directory(name: &str) -> PathBuf {
+/// A directory of a test's own under the system's temporary one, removed with what it holds when the test ends.
+struct TempDir(PathBuf);
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// An empty directory of this test's own ([`TempDir`]).
+fn directory(name: &str) -> TempDir {
     let dir = std::env::temp_dir().join(format!("tenstok-readme-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    dir
+    TempDir(dir)
 }
 
 /// A GGUF string: its length in bytes as 64 bits, then the bytes.
@@ -116,7 +138,8 @@ fn tokenizer_json() -> String {
 
 #[test]
 fn a_gguf_files_tokenizer_encodes_and_decodes() -> Result<(), Error> {
-    let path = directory("gguf").join("vocabulary.gguf");
+    let dir = directory("gguf");
+    let path = dir.join("vocabulary.gguf");
     std::fs::write(&path, gguf_vocabulary()).unwrap();
     let tokenizer = Tokenizer::open(&path)?;
     assert!(matches!(tokenizer, Tokenizer::Gguf(_)));
@@ -140,7 +163,7 @@ fn a_directorys_tokenizer_encodes_and_decodes() -> Result<(), Error> {
     std::fs::write(dir.join("tokenizer.json"), tokenizer_json()).unwrap();
     std::fs::write(dir.join("tokenizer_config.json"), r#"{"eos_token": "<|end|>"}"#).unwrap();
     // The directory, or the tokenizer.json in it.
-    for path in [dir.clone(), dir.join("tokenizer.json")] {
+    for path in [dir.to_path_buf(), dir.join("tokenizer.json")] {
         let tokenizer = Tokenizer::open(&path)?;
         assert!(matches!(tokenizer, Tokenizer::Hf(_)));
         assert!(tokenizer.warnings().is_empty(), "{:?}", tokenizer.warnings());

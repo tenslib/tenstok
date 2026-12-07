@@ -21,8 +21,8 @@ macro_rules! rules {
 }
 
 rules! {
-    /// GGUF: the pre-tokenizer. Without the key, llama.cpp cuts text with its default patterns, which may not be
-    /// the model's; so does this library, and says so. (The warning that `add_bos_token` is taken as true for the
+    /// GGUF: the pre-tokenizer. Without the key, text is cut with the default patterns, which may not be the
+    /// model's, and a warning says so. (The warning that `add_bos_token` is taken as true for the
     /// GEMMA4 pre type carries this name too.)
     GGUF_PRE = "gguf-pre-tokenizer",
         "tokenizer.ggml.pre names the pre-tokenizer the model was trained with";
@@ -30,7 +30,7 @@ rules! {
     GGUF_SPECIAL_TOKEN_IDS = "gguf-special-token-ids",
         "the ids of the special tokens lie inside the vocabulary, and a token that is to be added to every text has \
          an id";
-    /// GGUF: the attributes llama.cpp gives some tokens by the model's name.
+    /// GGUF: the attributes some tokens are given by the model's name.
     GGUF_TOKEN_ATTRIBUTES = "gguf-token-attributes",
         "the tokens a model's family strips space around are in its vocabulary";
     /// GGUF: the end-of-sequence token. A file converted from a directory that names the wrong token ends replies
