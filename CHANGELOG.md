@@ -1,7 +1,12 @@
 # Changelog
 
-## 0.3.1
+## 0.3.2
 
+- Uppercase and lowercase letters are told apart in the pre-tokenizer patterns that name them (`\p{Lu}`, `\p{Ll}`),
+  outside ASCII too; this changes the splitting of the flint, youtu, tiny_aya and cohere2moe pre-tokenizers.
+- The `qwen4` pre-tokenizer.
+- A tokenizer.json's added tokens get the ids the tokenizers engine gives them (ordered by their written ids, from
+  the vocabulary's size upward), with a warning (`hf-added-token-ids`) where a written id differs.
 - Added tokens are found through a byte trie: the leftmost and longest, as before, in time bounded by the longest
   token's text. A tokenizer with thousands of added tokens sharing a first byte made each such byte of the input try
   them all (100 KB of `<` against 5,000: 1.7 s; now milliseconds).

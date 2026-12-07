@@ -469,8 +469,8 @@ mod tests {
     #[test]
     fn apply_sets_bos_eos_and_rebuilds_for_llama_classes() {
         let mut tokenizer = HfTokenizer::from_json(&byte_level_doc(), Path::new("test/tokenizer.json")).unwrap();
-        // The stored post-processor puts <|end|> (300) in front.
-        assert_eq!(tokenizer.encode("h", true, true).unwrap(), [300, u32::from(b'h')]);
+        // The stored post-processor puts <|end|> (260) in front.
+        assert_eq!(tokenizer.encode("h", true, true).unwrap(), [260, u32::from(b'h')]);
 
         // A class without the argument keeps the stored post-processor, whatever the flags.
         let mut sidecars = Sidecars {
@@ -480,14 +480,14 @@ mod tests {
             ..Default::default()
         };
         sidecars.apply(&mut tokenizer);
-        assert_eq!((tokenizer.bos(), tokenizer.eos()), (Some(301), Some(300)));
-        assert_eq!(tokenizer.end_of_generation(), [300]);
-        assert_eq!(tokenizer.encode("h", true, true).unwrap(), [300, u32::from(b'h')]);
+        assert_eq!((tokenizer.bos(), tokenizer.eos()), (Some(261), Some(260)));
+        assert_eq!(tokenizer.end_of_generation(), [260]);
+        assert_eq!(tokenizer.encode("h", true, true).unwrap(), [260, u32::from(b'h')]);
 
         // LlamaTokenizerFast: BOS by default, EOS because the flag says so.
         sidecars.tokenizer_class = Some("LlamaTokenizerFast".into());
         sidecars.apply(&mut tokenizer);
-        assert_eq!(tokenizer.encode("h", true, true).unwrap(), [301, u32::from(b'h'), 300]);
+        assert_eq!(tokenizer.encode("h", true, true).unwrap(), [261, u32::from(b'h'), 260]);
         assert!(sidecars.warnings.is_empty());
     }
 
@@ -498,7 +498,7 @@ mod tests {
             "unknown",
             &[
                 ("tokenizer_config.json", r#"{"bos_token": "<nope>"}"#),
-                ("added_tokens.json", r#"{"<|end|>": 300, "<extra>": 999}"#),
+                ("added_tokens.json", r#"{"<|end|>": 260, "<extra>": 999}"#),
             ],
         );
         let mut sidecars = load(&root).unwrap();

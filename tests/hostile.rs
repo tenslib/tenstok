@@ -12,14 +12,16 @@ fn load(doc: &serde_json::Value) -> Result<HfTokenizer, Error> {
     HfTokenizer::from_json(doc, Path::new("tokenizer.json"))
 }
 
-/// An id far beyond the vocabulary would make the table of texts by id take gigabytes.
+/// An id far beyond the vocabulary would make the table of texts by id take gigabytes: a vocabulary's is refused. An
+/// added token's written id is not the id it gets (it is numbered after the vocabulary), so a far one costs nothing.
 #[test]
 fn an_id_far_beyond_the_vocabulary_is_refused() {
     let doc = json!({"version": "1.0", "model": {"type": "BPE", "vocab": {"a": 4_294_967_295u64}, "merges": []}});
     assert!(matches!(load(&doc), Err(Error::Malformed { .. })));
     let doc = json!({"version": "1.0", "model": {"type": "BPE", "vocab": {"a": 0}, "merges": []},
         "added_tokens": [{"id": 100_000_000, "content": "<x>", "special": true}]});
-    assert!(matches!(load(&doc), Err(Error::Malformed { .. })));
+    let tokenizer = load(&doc).unwrap();
+    assert_eq!((tokenizer.token_id("<x>"), tokenizer.n_vocab()), (Some(1), 2));
 }
 
 /// Replaces that each double the text, thirty of them, would make a letter a gigabyte.

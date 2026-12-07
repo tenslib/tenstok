@@ -269,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "tenstok"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "fancy-regex",
  "serde_json",

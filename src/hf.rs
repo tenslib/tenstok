@@ -943,6 +943,38 @@ impl Loader<'_> {
     }
 }
 
+/// The ids the tokenizers engine gives added tokens, which are not the ids written in tokenizer.json: the tokens in the
+/// order of their written ids (equal ids in the document's order), each given its id in the model's vocabulary when its
+/// content is an entry there, the id of an earlier added token with the same content, or else the next id from the
+/// vocabulary's size upward. A token with empty content is left out, and a content added twice is one token with the
+/// later one's flags. Also returns `(content, written id, id)` for each token whose written id is not its id.
+// UPSTREAM tokenizers a73dbb3f65b2 tokenizers/tk-serialize/src/from_json/added_tokens.rs read_added_tokens (the order),
+// then add_tokens (the ids)
+fn number_added(tokens: Vec<AddedToken>, vocab: &HashMap<String, u32>) -> (Vec<AddedToken>, Vec<(String, u32, u32)>) {
+    let mut tokens = tokens;
+    tokens.sort_by_key(|token| token.id);
+    let mut next = u32::try_from(vocab.len()).unwrap_or(u32::MAX);
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    let mut kept: std::collections::BTreeMap<u32, AddedToken> = std::collections::BTreeMap::new();
+    let mut differs = Vec::new();
+    for token in tokens.into_iter().filter(|token| !token.content.is_empty()) {
+        let id = match seen.get(&token.content).or_else(|| vocab.get(&token.content)) {
+            Some(&id) => id,
+            None => {
+                let id = next;
+                next = next.saturating_add(1);
+                id
+            }
+        };
+        seen.insert(token.content.clone(), id);
+        if token.id != id {
+            differs.push((token.content.clone(), token.id, id));
+        }
+        kept.insert(id, AddedToken { id, ..token });
+    }
+    (kept.into_values().collect(), differs)
+}
+
 /// The one character of a string, or `None` when it has none or several.
 fn single_char(text: &str) -> Option<char> {
     let mut chars = text.chars();
@@ -1031,10 +1063,16 @@ impl HfTokenizer {
         // A byte-level model does not use the configured decoder, so one this
         // module could not run is no reason to refuse the file.
         let decoder = if model.byte_level { None } else { loader.decoder(part("decoder"))? };
-        // An added token with empty content is ignored, as the engine ignores it.
-        let added: Vec<AddedToken> =
-            loader.added_tokens(doc)?.into_iter().filter(|token| !token.content.is_empty()).collect();
-        let warnings = loader.warnings;
+        // An added token with empty content is ignored, as the engine ignores it; the others are numbered as the engine
+        // numbers them, whatever ids are written (`number_added`).
+        let (added, renumbered) = number_added(loader.added_tokens(doc)?, &model.vocab);
+        let mut warnings = loader.warnings;
+        for (content, written, id) in renumbered {
+            warnings.push(Warning {
+                rule: Some(crate::rules::HF_ADDED_TOKEN_IDS.id),
+                message: format!("the added token {content:?} is written with id {written} and gets the id {id}"),
+            });
+        }
 
         let mut probe = HfTokenizer {
             path: path.to_path_buf(),
@@ -1726,11 +1764,11 @@ pub(super) mod tests {
         json!({
             "version": "1.0",
             "added_tokens": [
-                {"id": 300, "content": "<|end|>", "single_word": false, "lstrip": false, "rstrip": false,
+                {"id": 260, "content": "<|end|>", "single_word": false, "lstrip": false, "rstrip": false,
                  "normalized": false, "special": true},
-                {"id": 301, "content": "<tool>", "single_word": false, "lstrip": true, "rstrip": true,
+                {"id": 261, "content": "<tool>", "single_word": false, "lstrip": true, "rstrip": true,
                  "normalized": false, "special": false},
-                {"id": 302, "content": "word", "single_word": true, "lstrip": false, "rstrip": false,
+                {"id": 262, "content": "word", "single_word": true, "lstrip": false, "rstrip": false,
                  "normalized": false, "special": false},
             ],
             "normalizer": {"type": "NFC"},
@@ -1741,7 +1779,7 @@ pub(super) mod tests {
             ]},
             "post_processor": {"type": "TemplateProcessing",
                 "single": [{"SpecialToken": {"id": "<|end|>", "type_id": 0}}, {"Sequence": {"id": "A", "type_id": 0}}],
-                "special_tokens": {"<|end|>": {"id": "<|end|>", "ids": [300], "tokens": ["<|end|>"]}}},
+                "special_tokens": {"<|end|>": {"id": "<|end|>", "ids": [260], "tokens": ["<|end|>"]}}},
             "decoder": {"type": "ByteLevel"},
             "model": {"type": "BPE", "vocab": vocab, "merges": ["#version: 0.2", "h e", "l l", "he ll", "Ġ w"],
                       "ignore_merges": false},
@@ -1791,31 +1829,31 @@ pub(super) mod tests {
     #[test]
     fn template_only_with_add_special() {
         let tokenizer = load(&byte_level_doc());
-        assert_eq!(tokenizer.encode("he", true, true).unwrap(), [300, 256]);
+        assert_eq!(tokenizer.encode("he", true, true).unwrap(), [260, 256]);
         assert_eq!(tokenizer.encode("he", false, true).unwrap(), [256]);
     }
 
     #[test]
     fn special_tokens_parse_or_stay_text() {
         let tokenizer = load(&byte_level_doc());
-        assert_eq!(tokenizer.encode("he<|end|>", false, true).unwrap(), [256, 300]);
+        assert_eq!(tokenizer.encode("he<|end|>", false, true).unwrap(), [256, 260]);
         let plain = tokenizer.encode("he<|end|>", false, false).unwrap();
-        assert!(!plain.contains(&300), "with parse_special false the text goes through the model");
+        assert!(!plain.contains(&260), "with parse_special false the text goes through the model");
         assert_eq!(tokenizer.decode(&plain, false, false), b"he<|end|>");
         // Decoding skips specials unless asked to print them.
-        assert_eq!(tokenizer.decode(&[256, 300], false, false), b"he");
-        assert_eq!(tokenizer.decode(&[256, 300], false, true), b"he<|end|>");
+        assert_eq!(tokenizer.decode(&[256, 260], false, false), b"he");
+        assert_eq!(tokenizer.decode(&[256, 260], false, true), b"he<|end|>");
     }
 
     #[test]
     fn strip_and_single_word() {
         let tokenizer = load(&byte_level_doc());
         // lstrip and rstrip swallow the whitespace around <tool>.
-        assert_eq!(tokenizer.encode("he \t<tool>\n he", false, true).unwrap(), [256, 301, 256]);
+        assert_eq!(tokenizer.encode("he \t<tool>\n he", false, true).unwrap(), [256, 261, 256]);
         // single_word: "word" alone matches, inside "swordy" it does not.
-        assert_eq!(tokenizer.encode("word", false, true).unwrap(), [302]);
-        assert!(!tokenizer.encode("swordy", false, true).unwrap().contains(&302));
-        assert_eq!(tokenizer.encode("a word.", false, true).unwrap()[2], 302);
+        assert_eq!(tokenizer.encode("word", false, true).unwrap(), [262]);
+        assert!(!tokenizer.encode("swordy", false, true).unwrap().contains(&262));
+        assert_eq!(tokenizer.encode("a word.", false, true).unwrap()[2], 262);
     }
 
     #[test]
@@ -1879,16 +1917,44 @@ pub(super) mod tests {
     fn normalized_added_tokens_match_their_normalized_form() {
         let mut doc = char_level_doc();
         doc["added_tokens"] = json!([
-            {"id": 400, "content": "hi", "normalized": true, "special": false},
-            {"id": 401, "content": "", "normalized": false, "special": false},
+            {"id": 263, "content": "hi", "normalized": true, "special": false},
+            {"id": 264, "content": "", "normalized": false, "special": false},
         ]);
         let tokenizer = load(&doc);
         // Prepend adds its string to the content, so the form is "\u{2581}hi", which is what the
         // normalized text "\u{2581}hi" holds. The token keeps its own text for decoding.
-        assert_eq!(tokenizer.encode("hi", false, true).unwrap(), [400]);
-        assert_eq!(tokenizer.token_id("hi"), Some(400));
-        // The token with empty content is ignored: it has no id.
-        assert_eq!(tokenizer.n_vocab(), 401);
+        assert_eq!(tokenizer.encode("hi", false, true).unwrap(), [263]);
+        assert_eq!(tokenizer.token_id("hi"), Some(263));
+        // The token with empty content is ignored: it has no id. (The vocabulary's own ids reach 304.)
+        assert_eq!(tokenizer.n_vocab(), 305);
+    }
+
+    /// Added tokens get the ids the engine gives them, in the order of their written ids, from the vocabulary's size
+    /// upward, and a written id that differs is a warning: on a vocabulary of 260, one token written 300, and two
+    /// written in falling order.
+    #[test]
+    fn added_tokens_are_numbered_as_the_engine_numbers_them() {
+        let token = |id: u32, content: &str| {
+            json!({"id": id, "content": content, "single_word": false, "lstrip": false, "rstrip": false,
+                   "normalized": false, "special": true})
+        };
+        let ids = |added: Value| {
+            let mut doc = byte_level_doc();
+            doc["added_tokens"] = added;
+            doc["post_processor"] = Value::Null;
+            let tokenizer = load(&doc);
+            let warned =
+                tokenizer.warnings().iter().filter(|w| w.rule == Some(crate::rules::HF_ADDED_TOKEN_IDS.id)).count();
+            (tokenizer.token_id("<a>"), tokenizer.token_id("<b>"), warned)
+        };
+        // One token written as 300 gets 260.
+        assert_eq!(ids(json!([token(300, "<a>")])), (Some(260), None, 1));
+        // Written 301 and 300, in that order: ordered by the written ids, <b> (300) gets 260 and <a> (301) 261.
+        assert_eq!(ids(json!([token(301, "<a>"), token(300, "<b>")])), (Some(261), Some(260), 2));
+        // Written 261 and 260, in that order: the same, and the ids written for both are the ones they get.
+        assert_eq!(ids(json!([token(261, "<a>"), token(260, "<b>")])), (Some(261), Some(260), 0));
+        // A token whose content is in the vocabulary takes the vocabulary's id; the same content twice is one token.
+        assert_eq!(ids(json!([token(260, "he"), token(262, "<a>"), token(263, "<a>")])).0, Some(260));
     }
 
     #[test]

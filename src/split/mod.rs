@@ -62,12 +62,17 @@ struct Flags {
     any: bool,
 }
 
-/// The first letter of a Unicode general category, as far as the regex path tells them apart.
+/// A Unicode general category, as far as the regex path tells them apart: the first letter of its name, but for the
+/// letters, which are three (llama.cpp's tables from a9d9b7e28652).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Category {
     /// N*: Nd, Nl, No.
     Number,
-    /// L*: Lu, Ll, Lt, Lm, Lo.
+    /// Lu: an uppercase letter.
+    Upper,
+    /// Ll: a lowercase letter.
+    Lower,
+    /// Lt, Lm, Lo: any other letter.
     Letter,
     /// P*: Pc, Pd, Ps, Pe, Pi, Pf, Po.
     Punctuation,
@@ -86,6 +91,8 @@ fn category(c: char) -> Category {
     let after = CATEGORIES.partition_point(|&(start, _)| start <= u32::from(c));
     match CATEGORIES[after - 1].1 {
         b'N' => Category::Number,
+        b'u' => Category::Upper,
+        b'l' => Category::Lower,
         b'L' => Category::Letter,
         b'P' => Category::Punctuation,
         b'M' => Category::Mark,
@@ -98,7 +105,7 @@ fn category(c: char) -> Category {
 fn flags(c: char) -> Flags {
     let category = category(c);
     Flags {
-        letter: category == Category::Letter,
+        letter: matches!(category, Category::Upper | Category::Lower | Category::Letter),
         number: category == Category::Number,
         mark: category == Category::Mark,
         whitespace: is_llama_whitespace(c),
@@ -273,14 +280,17 @@ mod tests {
     fn the_tables_are_in_rising_order() {
         assert_eq!(CATEGORIES[0].0, 0);
         assert!(CATEGORIES.windows(2).all(|pair| pair[0].0 < pair[1].0));
-        assert!(CATEGORIES.iter().all(|&(_, class)| b"LNMPSZCU".contains(&class)));
+        assert!(CATEGORIES.iter().all(|&(_, class)| b"ulLNMPSZCU".contains(&class)));
         assert!(LOWERCASE.windows(2).all(|pair| pair[0].0 < pair[1].0));
         assert!(WHITESPACE.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
     fn classes_come_from_llama_cpps_tables() {
-        assert_eq!(category('a'), Category::Letter);
+        assert_eq!(
+            (category('a'), category('A'), category('\u{01C5}')),
+            (Category::Lower, Category::Upper, Category::Letter)
+        );
         assert_eq!(category('5'), Category::Number);
         assert_eq!(category('\u{0301}'), Category::Mark);
         assert_eq!(category('!'), Category::Punctuation);

@@ -11,8 +11,8 @@
 //!   "collapsed" path                                     "codepoint" path
 //!   text:    one byte per codepoint: ASCII kept,         text:    codepoints, with non-ASCII
 //!            whitespace 0x0B, else a byte for the                 whitespace replaced by U+000B
-//!            category (0xD0..0xD5)                       pattern: as written
-//!   pattern: \p{L} becomes [\xD2A-Za-z], and so on
+//!            category (0xD0..0xD7)                       pattern: as written
+//!   pattern: \p{L} becomes [\xD6A-Z\xD7a-z\xD2] (upper- and lowercase letters, then the others), and so on
 //!        |                                               |
 //!        +--------------> std::regex, ECMAScript grammar <+
 //!                         the lengths of the matches and of the gaps between them
@@ -71,21 +71,21 @@ use fancy_regex::Regex;
 
 use super::{Category, category, is_llama_whitespace};
 
-/// The Unicode class names a pattern may use, and the category each stands for.
+/// The Unicode class names a pattern may use, and the categories each stands for.
 ///
-/// The five letter sub-classes all become the plain letter
-/// class, so `\p{Lu}` and `\p{Ll}` match the same characters.
-const UCAT: [(&str, Category); 10] = [
-    ("\\p{N}", Category::Number),
-    ("\\p{L}", Category::Letter),
-    ("\\p{P}", Category::Punctuation),
-    ("\\p{M}", Category::Mark),
-    ("\\p{S}", Category::Symbol),
-    ("\\p{Lu}", Category::Letter),
-    ("\\p{Ll}", Category::Letter),
-    ("\\p{Lt}", Category::Letter),
-    ("\\p{Lm}", Category::Letter),
-    ("\\p{Lo}", Category::Letter),
+/// `\p{Lu}` and `\p{Ll}` are the upper- and lowercase letters; `\p{Lt}`, `\p{Lm}` and `\p{Lo}` are one class, the
+/// letters that are neither, so each of them matches all three kinds; `\p{L}` is every letter.
+const UCAT: [(&str, &[Category]); 10] = [
+    ("\\p{N}", &[Category::Number]),
+    ("\\p{L}", &[Category::Upper, Category::Lower, Category::Letter]),
+    ("\\p{P}", &[Category::Punctuation]),
+    ("\\p{M}", &[Category::Mark]),
+    ("\\p{S}", &[Category::Symbol]),
+    ("\\p{Lu}", &[Category::Upper]),
+    ("\\p{Ll}", &[Category::Lower]),
+    ("\\p{Lt}", &[Category::Letter]),
+    ("\\p{Lm}", &[Category::Letter]),
+    ("\\p{Lo}", &[Category::Letter]),
 ];
 
 /// The byte that stands for every non-ASCII codepoint of a category in the collapsed text (0xD0 for a category
@@ -98,6 +98,8 @@ fn category_byte(category: Category) -> u8 {
         Category::Punctuation => 0xD3,
         Category::Mark => 0xD4,
         Category::Symbol => 0xD5,
+        Category::Upper => 0xD6,
+        Category::Lower => 0xD7,
     }
 }
 
@@ -106,16 +108,19 @@ fn category_byte(category: Category) -> u8 {
 fn category_ascii(category: Category) -> &'static str {
     match category {
         Category::Number => "0-9",
-        Category::Letter => "A-Za-z",
+        Category::Upper => "A-Z",
+        Category::Lower => "a-z",
+        Category::Letter => "",
         Category::Punctuation => "!-#%-*,-/:-;?-@\\[-\\]_\\{\\}",
         Category::Mark | Category::Other => "",
         Category::Symbol => "\\$\\+<->\\^`\\|\\~",
     }
 }
 
-/// Rewrites the Unicode classes of an all-ASCII pattern for the collapsed text: `\p{L}` becomes `[\xD2A-Za-z]`, or just `\xD2A-Za-z` when it is already inside brackets.
+/// Rewrites the Unicode classes of an all-ASCII pattern for the collapsed text: `\p{Lu}` becomes `[\xD6A-Z]`, or just
+/// `\xD6A-Z` when it is already inside brackets, and `\p{L}` `[\xD6A-Z\xD7a-z\xD2]`.
 fn collapse_regex(expr: &str) -> String {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split (where it rewrites the pattern): 'inside' is
+    // UPSTREAM llama.cpp a9d9b7e28652 src/unicode.cpp unicode_regex_split (where it rewrites the pattern): 'inside' is
     // tracked as llama.cpp does, by the character before the bracket. That is not a full parse (an
     // escaped backslash before a bracket would mislead it), and it is transcribed as it is.
     let e = expr.as_bytes();
@@ -139,9 +144,10 @@ fn collapse_regex(expr: &str) -> String {
             && i + 3 < e.len()
             && let Some(j) = expr[i + 3..].find('}').map(|k| i + 3 + k)
             && j <= i + 10
-            && let Some((_, category)) = UCAT.iter().find(|(name, _)| *name == &expr[i..=j])
+            && let Some((_, categories)) = UCAT.iter().find(|(name, _)| *name == &expr[i..=j])
         {
-            let body = format!("\\x{:02X}{}", category_byte(*category), category_ascii(*category));
+            let body: String =
+                categories.iter().map(|&c| format!("\\x{:02X}{}", category_byte(c), category_ascii(c))).collect();
             if inside {
                 out.push_str(&body);
             } else {
@@ -700,9 +706,10 @@ mod tests {
 
     #[test]
     fn classes_are_collapsed_as_llama_cpp_collapses_them() {
-        assert_eq!(collapse_regex("\\p{L}+"), "[\\xD2A-Za-z]+");
-        assert_eq!(collapse_regex("[^\\s\\p{L}\\p{N}]+"), "[^\\s\\xD2A-Za-z\\xD10-9]+");
-        assert_eq!(collapse_regex("\\p{Lu}\\p{M}"), "[\\xD2A-Za-z][\\xD4]");
+        assert_eq!(collapse_regex("\\p{L}+"), "[\\xD6A-Z\\xD7a-z\\xD2]+");
+        assert_eq!(collapse_regex("[^\\s\\p{L}\\p{N}]+"), "[^\\s\\xD6A-Z\\xD7a-z\\xD2\\xD10-9]+");
+        assert_eq!(collapse_regex("\\p{Lu}\\p{M}"), "[\\xD6A-Z][\\xD4]");
+        assert_eq!(collapse_regex("\\p{Lo}"), "[\\xD2]");
         assert_eq!(collapse_regex("[\\p{P}\\$]"), "[\\xD3!-#%-*,-/:-;?-@\\[-\\]_\\{\\}\\$]");
         // An unknown class name is left alone (and then refused by the translator, as std::regex
         // would refuse it).

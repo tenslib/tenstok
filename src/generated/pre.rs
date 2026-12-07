@@ -23,7 +23,7 @@ pub const DEFAULT_CLEAN_SPACES: bool = true;
 pub const ABSENT_PRE_TYPE: &str = "DEFAULT";
 
 /// Every value of `tokenizer.ggml.pre` llama.cpp accepts, sorted by name.
-pub static PRE: [Pre; 102] = [
+pub static PRE: [Pre; 103] = [
     Pre {
         name: "a.x-4.0",
         pre_type: "GPT2",
@@ -964,6 +964,18 @@ pub static PRE: [Pre; 102] = [
         name: "qwen35",
         pre_type: "QWEN35",
         ignore_merges: None,
+        add_bos: None,
+        clean_spaces: Some(false),
+        escape_whitespaces: None,
+        add_sep: None,
+        clears_bos_id: false,
+        lowercase: None,
+        prepend_scheme: None,
+    },
+    Pre {
+        name: "qwen4",
+        pre_type: "QWEN35",
+        ignore_merges: Some(true),
         add_bos: None,
         clean_spaces: Some(false),
         escape_whitespaces: None,

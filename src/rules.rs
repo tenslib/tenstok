@@ -56,6 +56,10 @@ rules! {
     /// A model directory: the clean-up of spaces that transformers adds to decoding, which is not applied.
     HF_CLEAN_UP_SPACES = "hf-clean-up-spaces",
         "tokenizer_config.json asks for no clean-up of spaces when decoding (it is not applied)";
+    /// tokenizer.json: the ids of the added tokens, which are given by the tokens' contents and order, not read.
+    HF_ADDED_TOKEN_IDS = "hf-added-token-ids",
+        "each added token's written id is the one it gets: its id in the vocabulary, or the next after the vocabulary \
+         in the order of the written ids";
     /// tokenizer.json: truncation, which is not applied.
     HF_TRUNCATION = "hf-truncation",
         "tokenizer.json asks for no truncation (it is not applied when encoding)";

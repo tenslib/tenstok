@@ -1,6 +1,6 @@
 [package]
 name = "tenstok"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.99"
 description = "Tokenizers for language models, from the model's own files: a GGUF file's vocabulary (BPE, SentencePiece, Unigram, WordPiece) or a Hugging Face tokenizer.json, giving the ids the model was trained with."

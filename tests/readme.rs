@@ -104,7 +104,7 @@ fn gguf_vocabulary() -> Vec<u8> {
 }
 
 /// A `tokenizer.json` with a byte-level BPE vocabulary: a token for each byte, four merged ones ("he", "ll",
-/// "hell" and " w" are 256 to 259), and the special token `<|end|>` (300).
+/// "hell" and " w" are 256 to 259), and the special token `<|end|>` (260).
 fn tokenizer_json() -> String {
     // The GPT-2 byte table: a byte that prints is the character of the same number, and the 68 others are U+0100,
     // U+0101 and so on in their order.
@@ -123,7 +123,7 @@ fn tokenizer_json() -> String {
     format!(
         r#"{{
   "version": "1.0",
-  "added_tokens": [{{"id": 300, "content": "<|end|>", "single_word": false, "lstrip": false, "rstrip": false,
+  "added_tokens": [{{"id": 260, "content": "<|end|>", "single_word": false, "lstrip": false, "rstrip": false,
                     "normalized": false, "special": true}}],
   "normalizer": {{"type": "NFC"}},
   "pre_tokenizer": {{"type": "ByteLevel", "add_prefix_space": false, "trim_offsets": false, "use_regex": true}},
@@ -169,10 +169,10 @@ fn a_directorys_tokenizer_encodes_and_decodes() -> Result<(), Error> {
         assert!(tokenizer.warnings().is_empty(), "{:?}", tokenizer.warnings());
 
         let ids = tokenizer.encode("hello w<|end|>", false, true)?;
-        assert_eq!(ids, [258, u32::from(b'o'), 259, 300]);
+        assert_eq!(ids, [258, u32::from(b'o'), 259, 260]);
         assert_eq!(tokenizer.decode(&ids, false, true), b"hello w<|end|>");
         // The files beside tokenizer.json name the token that ends a reply.
-        assert_eq!((tokenizer.eos(), tokenizer.token_text(300)), (Some(300), Some("<|end|>")));
+        assert_eq!((tokenizer.eos(), tokenizer.token_text(260)), (Some(260), Some("<|end|>")));
     }
     Ok(())
 }
