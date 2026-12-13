@@ -1,10 +1,13 @@
-# The check for each push and each pull request: `make check` (formatting, the ASCII rule, clippy, the docs and the
+# The check for each push to main and each pull request: `make check` (formatting, the ASCII rule, clippy, the docs and the
 # tests) on Linux and on macOS. The tests build the vocabularies they use: no model file is needed.
 #
 # The compiler is the one rust-toolchain.toml names, installed by rustup, which the runners have.
 name: check
 on:
   push:
+    # main alone: a release branch is checked by its pull request's run (a run for its push as well was a
+    # second check of the same commit, which once waited on a macOS runner for half an hour).
+    branches: [main]
   pull_request:
 permissions:
   contents: read

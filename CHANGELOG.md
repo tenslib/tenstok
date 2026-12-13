@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- Built on tensformats 0.3.3 and tensgrammar 0.2.5 (was 0.3.0 and 0.2.1). No change to this crate's API or its
+  tokenization.
+
 ## 0.3.2
 
 - Uppercase and lowercase letters are told apart in the pre-tokenizer patterns that name them (`\p{Lu}`, `\p{Ll}`),
