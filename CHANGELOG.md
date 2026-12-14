@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Built on tensformats 0.3.4 (was 0.3.3), with tensmem 0.11.2 and tensmath-cuda 0.2.8 under it. No change to this
+  crate's API.
+
 ## 0.3.3
 
 - Built on tensformats 0.3.3 and tensgrammar 0.2.5 (was 0.3.0 and 0.2.1). No change to this crate's API or its
