@@ -107,7 +107,7 @@ const REBUILDING_CLASSES: &[(&str, bool, bool)] = &[
 ///
 /// Every directory this module serves has a tokenizer.json, so the fast class always exists and transformers'
 /// fallback to the name as given does not arise.
-fn rebuild_defaults(tokenizer_class: &str) -> Option<(bool, bool)> {
+pub(crate) fn rebuild_defaults(tokenizer_class: &str) -> Option<(bool, bool)> {
     let fast =
         if tokenizer_class.ends_with("Fast") { tokenizer_class.to_string() } else { format!("{tokenizer_class}Fast") };
     REBUILDING_CLASSES.iter().find(|(name, ..)| *name == fast).map(|&(_, bos, eos)| (bos, eos))

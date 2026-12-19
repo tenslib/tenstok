@@ -11,8 +11,10 @@ as llama.cpp's code does (`src/llama-vocab.cpp`, `src/unicode.cpp`), so that a t
 `src/gguf.rs`, `src/eog.rs` and `src/split/`. The table of pre-tokenizers (`src/generated/pre.rs`: the names a
 file may give, the flags each sets and the patterns each cuts text with) is llama.cpp's own list, from those two
 files. `src/hf_vocab.rs` writes the vocabulary keys that llama.cpp's converter writes for a SentencePiece model
-(`conversion/base.py`, `conversion/bert.py`, `gguf-py/gguf/vocab.py`). Each place cites the llama.cpp commit and
-file it follows. llama.cpp's licence:
+and for a byte-level BPE `tokenizer.json` (`conversion/base.py`, `conversion/bert.py`, `gguf-py/gguf/vocab.py`); the
+text the converter encodes to name a BPE pre-tokenizer, and its table of the resulting hashes
+(`src/generated/vocab.rs`), are the converter's own (`convert_hf_to_gguf.py`). Each place cites the llama.cpp commit
+and file it follows. llama.cpp's licence:
 
 ```text
 MIT License

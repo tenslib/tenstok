@@ -1,6 +1,6 @@
 [package]
 name = "tenstok"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2024"
 rust-version = "1.99"
 description = "Tokenizers for language models, from the model's own files: a GGUF file's vocabulary (BPE, SentencePiece, Unigram, WordPiece) or a Hugging Face tokenizer.json, giving the ids the model was trained with."
@@ -15,7 +15,7 @@ readme = "README.md"
 # The file readers (GGUF metadata, Hugging Face directories, SentencePiece models), the canonical model and the error
 # type. Named by its gitea URL; in the side-by-side workspace .cargo/config.toml (a local setting, in no repository)
 # patches it to the sibling checkout. So are the next two.
-tensformats = { version = "0.3.4" }
+tensformats = { version = "0.3.5" }
 # A grammar's view of the vocabulary (Tokenizer::grammar_vocabulary), and the tokens a grammar writes as text.
 tensgrammar = { version = "0.2.5" }
 # tokenizer.json and its sidecars. float_roundtrip and preserve_order as tensformats has them (scores parsed as
@@ -30,6 +30,8 @@ unicode-general-category = "1"
 fancy-regex = "0.14"
 # Unicode normalisation forms (NFC, NFD, NFKC, NFKD) for the tokenizer.json normalizers.
 unicode-normalization = "0.1"
+# SHA-256, for the name a converter gives a BPE tokenizer's pre-tokenizer (hf_vocab::bpe_keys).
+sha2 = "0.10"
 
 [lints.rust]
 missing_docs = "deny"

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.5
+
+- `hf_vocab::bpe_keys`: the GGUF tokenizer keys of a Hugging Face directory's byte-level BPE tokenizer
+  (`tokenizer.json`, or `vocab.json` with `merges.txt`): the tokens and their types (with the tokens transformers adds
+  on loading), padding tokens up to the vocabulary size, the pre-tokenizer recognised by the ids its check text gives,
+  the merges and the special tokens. For Qwen, Llama 3, SmolLM3, LFM2, DeepSeek-V2 and the other models of that kind.
+- `hf_vocab::llama_hf_keys`, for a Llama 2 style `tokenizer.json` without `tokenizer.model`, and
+  `hf_vocab::gemma4_keys`, for Gemma 4 (its chat-control tokens visible, the tokens its configuration names special).
+- The SentencePiece writer reads `tokenizer.json` beside `tokenizer.model` for the special tokens and the start and
+  end settings, and writes Gemma 3's and Phi-3's vocabularies as their converters do.
+- Built on tensformats 0.3.5.
+
 ## 0.3.4
 
 - Built on tensformats 0.3.4 (was 0.3.3), with tensmem 0.11.2 and tensmath-cuda 0.2.8 under it. No change to this

@@ -10,3 +10,4 @@
 pub mod hf_split;
 pub mod pre;
 pub mod unicode;
+pub mod vocab;
