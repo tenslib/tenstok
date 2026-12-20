@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Built on tensformats 0.4.0 (was 0.3.5): breaking, since tenstok re-exports tensformats' rule types
+  (`tenstok::rules::{OnFail, Rule}`). Nothing else in tenstok changed.
+
 ## 0.3.5
 
 - `hf_vocab::bpe_keys`: the GGUF tokenizer keys of a Hugging Face directory's byte-level BPE tokenizer
