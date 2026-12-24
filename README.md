@@ -1,29 +1,27 @@
 # tenstok
 
-Tokenizers for language models: text to token ids and back, with the tokenizer the model's own files describe. A
-GGUF file carries its vocabulary in its metadata, and a Hugging Face model directory has a `tokenizer.json`; tenstok
-reads either and gives the ids the model was trained with.
+Turns text into tokens and back, using the tokenizer that comes with the model.
 
-One of the [tenslib](https://github.com/tenslib) libraries for running language models in Rust.
+A language model doesn't read letters or words. It reads numbers, each standing for a word or a piece of one, and every model has its
+own list. That list comes with the model, inside a GGUF file or as a `tokenizer.json` in a Hugging Face folder. tenstok reads either.
 
-- **From a GGUF file:** byte-level BPE (Llama 3, Qwen, DeepSeek, GPT-2 and the many others, each with its own way
-  of cutting text into words), SentencePiece-style merging (Llama 2, Mistral), SentencePiece Unigram (XLM-RoBERTa,
-  bge-m3) and WordPiece (BERT, bge).
-- **From a model directory:** a `tokenizer.json` with a BPE model (its normalizers, pre-tokenizers, added tokens,
-  post-processor and decoders), with what `tokenizer_config.json` and the other files beside it change. Version
-  1.0 documents, which nearly every model ships, and 2.0.
-- **A user's text stays text:** `encode` takes a flag that says whether `<|im_end|>` in the text is the control
-  token or seven ordinary characters, so text typed by a user cannot inject control tokens.
-- **Replies as they are written:** `StreamDecoder` gives the text of each new token once it can no longer change: a
-  character spread over several tokens comes out whole.
-- **Refused, not guessed:** a tokenizer with a part that is not implemented is refused when it is opened, with a
-  message that names the part. What is read differently from the model's own library is a warning, by name
-  (`tenstok::rules`).
-- **Pure Rust, no `unsafe` code.**
+It's one of the [tenslib](https://github.com/tenslib) libraries, a spare time project I started to learn how language models work.
+It works on its own too.
+
+- **From GGUF files:** byte-level BPE (Llama 3, Qwen, DeepSeek, GPT-2 and many more), SentencePiece (Llama 2, Mistral), SentencePiece
+  Unigram (XLM-RoBERTa, bge-m3) and WordPiece (BERT, bge).
+- **From Hugging Face folders:** a `tokenizer.json` with a BPE model, along with the settings in the files beside it.
+- **What people type stays as text:** `encode` lets you say whether `<|im_end|>` is a control token or just some characters. That way
+  someone using your program can't slip control tokens in.
+- **Works while a reply is being written:** some characters are spread over several tokens. `StreamDecoder` waits until each one is
+  complete, so you never see half of one.
+- **Doesn't guess:** if a tokenizer uses something tenstok can't do, it refuses to open it and says what. If it does something
+  differently from the original, you get a warning (`tenstok::rules` lists them).
+- **All Rust, with no `unsafe` code.**
 
 ```toml
 [dependencies]
-tenstok = "0.3"
+tenstok = "0.4"
 ```
 
 ```rust,no_run
@@ -50,44 +48,38 @@ println!("{}", decoder.finish(&tokenizer));
 # Ok::<(), tenstok::Error>(())
 ```
 
-`Tokenizer` is one type over both sources: `encode`, `decode`, a token's text and id, the BOS and EOS tokens, and
-the tokens that end a reply. The modules beneath it (`gguf`, `hf`, `hf_sidecars`) are public for a program that has
-a file's metadata already or wants one source's details: token attributes, a `tokenizer.json` given as JSON.
-`hf_vocab` reads a directory that has only a SentencePiece `tokenizer.model`.
+`Tokenizer` works the same wherever the model came from. Besides encoding and decoding, it can tell you a token's text or number, the
+start and end tokens, and which tokens end a reply.
 
-For generation under a grammar, `Tokenizer::grammar_vocabulary` gives
-[tensgrammar](https://github.com/tenslib/tensgrammar) its view of the vocabulary. Files are read with
-[tensformats](https://github.com/tenslib/tensformats), whose error type this library shares: `tenstok::Error`.
+If you want the details of one kind, use the modules underneath: `gguf`, `hf` and `hf_sidecars`. `hf_vocab` reads a folder that only
+has a SentencePiece `tokenizer.model`.
 
-## What it does not do
+`Tokenizer::grammar_vocabulary` gives [tensgrammar](https://github.com/tenslib/tensgrammar) what it needs to hold a model to a
+grammar. Files are read by [tensformats](https://github.com/tenslib/tensformats), and `tenstok::Error` is its error type.
 
-It does not train tokenizers. It encodes one text at a time: no pairs, batches, padding, truncation or offsets. In
-a `tokenizer.json` only the BPE model is implemented (a WordPiece or Unigram vocabulary is read from a GGUF file),
-and a few of the rarer normalizers and pre-tokenizers are not; such a file is refused. The RWKV and PLaMo-2
-tokenizers of GGUF files are not implemented. Decoding a `tokenizer.json` gives the tokenizers library's text: the
-clean-up of spaces before punctuation that transformers adds when `clean_up_tokenization_spaces` is set is not
-applied, and a warning says so.
+## What it doesn't do
 
-## Compatibility
+- It doesn't train tokenizers.
+- It does one text at a time: no pairs, batches, padding, truncation or offsets.
+- From a `tokenizer.json` it only reads BPE models, and a few of the rarer normalizers and pre-tokenizers are missing. (WordPiece and
+  Unigram work from a GGUF file.)
+- It can't read the RWKV and PLaMo-2 tokenizers in GGUF files.
+- It doesn't tidy up spaces before punctuation when `clean_up_tokenization_spaces` is set, as transformers does. You get a warning.
 
-A GGUF file's tokenizer gives the token ids llama.cpp gives, and a `tokenizer.json` gives those of Hugging Face's
-tokenizers library as transformers runs it; the tests of the programs built on this library compare them token for
-token on real models' vocabularies. Where the two disagree with each other about a file, or have no result at all
-(a program that ends, a file that will not load), the module's documentation says what happens here. NOTICE.md
-credits the code and data this follows.
+## Compared with others
 
-## Alternatives
+You get the same tokens as llama.cpp from a GGUF file, and the same as Hugging Face's tokenizers library from a `tokenizer.json`.
+That's checked token for token on real models' vocabularies, in the programs that use this library. Where those two disagree, or one
+of them fails, the module's documentation says what happens here. [NOTICE.md](NOTICE.md) credits the code and data it follows.
 
-Hugging Face's [tokenizers](https://github.com/huggingface/tokenizers) is the reference implementation for
-`tokenizer.json`: it is faster, trains tokenizers, and has every model type and component. Use it if your models
-all come with a `tokenizer.json` and you want the whole of its API. tenstok is for a program that must also
-tokenize GGUF files, in Rust, with no C++ library linked.
+If all your models come with a `tokenizer.json`, have a look at Hugging Face's
+[tokenizers](https://github.com/huggingface/tokenizers). It's faster, does everything, and can train them too. tenstok is for when you
+also need GGUF files, in Rust, without a C++ library.
 
-## Checks
+## Working on it
 
-`make check`: formatting, clippy, docs and tests. CI runs the same for each push and pull request. The tests build
-the vocabularies they use; no model file is needed. It needs Rust 1.99 or later. The comment standard is in
-[COMMENTING.md](COMMENTING.md).
+`make check` runs everything: formatting, clippy, docs and tests. You need Rust 1.99 or later. How comments are written is in
+[COMMENTING.md](COMMENTING.md). The tests make their own vocabularies, so you don't need a model.
 
 ## Licence
 
