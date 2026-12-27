@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1
+
+- **Words are cut by the letters, marks and digits of every script**, for GGUF vocabularies whose patterns ask for them. Outside ASCII,
+  upper and lower case were not told apart as the patterns mean, so a word with an accented capital could be cut
+  differently from how the model was trained. Mistral's vocabularies (`tekken`), gpt-oss's (`gpt-4o`), Kimi K2's (whose words are now also cut at
+  capitals) and about twenty others give the tokens that llama.cpp gives from December 2026.
+- The patterns run on the text itself, by a regex engine with this library's own Unicode classes (`src/split/pattern.rs`); the
+  imitation of C++'s `std::regex` is gone. `pre::custom_splitter` gives llama.cpp's new names of its functions.
+- A run of many thousand digits no longer takes seconds or minutes with the vocabularies that group digits from the right.
+- New: the `bilge` vocabulary; the turn tokens of `aion` models drop the white space after them; a Unigram vocabulary with a token for
+  every byte writes unknown text in bytes.
+
 ## 0.4.0
 
 - Built on tensformats 0.4.0 (was 0.3.5): breaking, since tenstok re-exports tensformats' rule types

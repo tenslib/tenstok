@@ -295,6 +295,10 @@ struct UgmTables {
     unk_score: f32,
     /// The byte count of the charsmap's double array (0 without a charsmap).
     blob: usize,
+    /// The token of each byte, for a vocabulary with exactly 256 BYTE tokens: a text it has no piece for is then written
+    /// in those, and not as unknown.
+    // UPSTREAM llama.cpp 9835ebd03ce7 src/llama-vocab.cpp llm_tokenizer_ugm (518320e0f0)
+    bytes: Option<Vec<u32>>,
 }
 
 /// A tokenizer built from GGUF metadata.
@@ -794,7 +798,7 @@ impl GgufTokenizer {
     ///
     /// [`Error::Unsupported`] if an SPM byte fallback needs a byte token the vocabulary does not have,
     /// or if the regex engine gives up on a BPE split pattern for this text (it bounds the work it does; see
-    /// `src/split/stl.rs`). [`Error::CannotTokenize`] for the inputs that have no result (see the module header).
+    /// `src/split/pattern.rs`). [`Error::CannotTokenize`] for the inputs that have no result (see the module header).
     pub fn encode(&self, text: &str, add_special: bool, parse_special: bool) -> Result<Vec<u32>> {
         let fragments = self.carve_specials(text, parse_special);
         let mut out = Vec::new();
@@ -931,7 +935,12 @@ impl GgufTokenizer {
                 [a, b, c, d, ..] => u32::from_le_bytes([*a, *b, *c, *d]) as usize,
                 _ => 0,
             };
-            UgmTables { matches, user, longest, unk_score: lowest - 10.0, blob }
+            // DECISION: a vocabulary whose 256 BYTE tokens are not the 256 bytes keeps its unknown token, where llama.cpp
+            // would stop at the first byte it does not find.
+            let bytes = (self.attrs.iter().filter(|a| a.has(TokenAttrs::BYTE)).count() == 256)
+                .then(|| (0..=255u8).map(|b| self.by_text.get(&format!("<0x{b:02X}>")).copied()).collect())
+                .flatten();
+            UgmTables { matches, user, longest, unk_score: lowest - 10.0, blob, bytes }
         })
     }
 
@@ -986,13 +995,15 @@ impl GgufTokenizer {
             }
             i += step;
         }
-        // Backtrack; a run of unknown tokens becomes one.
+        // Backtrack; a run of unknown tokens becomes one, or each its bytes.
         let mut tokens = Vec::new();
         let (mut j, mut prev_unk) = (n, false);
         loop {
             let (t, start, _) = best[j];
-            if !(prev_unk && t == unk) {
-                tokens.extend(t);
+            match &tables.bytes {
+                Some(bytes) if t == unk => tokens.extend(s[start..j].iter().rev().map(|&b| bytes[usize::from(b)])),
+                _ if prev_unk && t == unk => {}
+                _ => tokens.extend(t),
             }
             if start == 0 {
                 break;
@@ -1749,6 +1760,29 @@ mod tests {
         assert_eq!(tok.decode(&[3, 4], false, false), b"abc");
         // A space is U+2581, a token of its own here, and a word starts with one only after it.
         assert_eq!(tok.encode("c c", false, false).unwrap(), [7, 4, 7, 4]);
+    }
+
+    /// With a token for each byte, what no piece matches is written in bytes, every character of it.
+    #[test]
+    fn unigram_writes_unknown_text_in_bytes_where_it_can() {
+        let mut m = ugm_vocab(&[]);
+        let bytes = |m: &mut Metadata, count: usize| {
+            let tokens = ["<pad>", "</s>", "<unk>", "\u{2581}", "c"].map(str::to_owned).into_iter();
+            let tokens = tokens.chain((0..count).map(|b| format!("<0x{b:02X}>"))).collect();
+            let scores = [0.0, 0.0, 0.0, -5.0, -1.0].into_iter().chain(vec![0.0; count]).collect();
+            let types = [3, 3, 2, 1, 1].into_iter().chain(vec![6; count]).collect();
+            m.insert("tokenizer.ggml.tokens".into(), TypedValue::Array(ArrayValue::String(tokens)));
+            m.insert("tokenizer.ggml.scores".into(), TypedValue::Array(ArrayValue::F32(scores)));
+            m.insert("tokenizer.ggml.token_type".into(), TypedValue::Array(ArrayValue::I32(types)));
+        };
+        let mut fewer = m.clone();
+        bytes(&mut fewer, 255);
+        assert_eq!(load(&fewer).unwrap().encode("x\u{e9}c", false, false).unwrap(), [3, 2, 4]);
+        bytes(&mut m, 256);
+        let tok = load(&m).unwrap();
+        let ids = tok.encode("x\u{e9}c", false, false).unwrap();
+        assert_eq!(ids, [3, 5 + 0x78, 5 + 0xC3, 5 + 0xA9, 4]);
+        assert_eq!(tok.decode(&ids, false, false), "x\u{e9}c".as_bytes());
     }
 
     #[test]

@@ -21,8 +21,8 @@
 //!
 //! | file | answers |
 //! |---|---|
-//! | `custom.rs` | the patterns that have a hand-written function (Llama 3, Qwen, GPT-2, line feeds) |
-//! | `stl.rs` | every other pattern, through a regex engine for the ECMAScript grammar of C++ `std::regex` |
+//! | `custom.rs` | the most used ones, by a hand-written function that gives the same pieces faster (Llama 3, Qwen, GPT-2, line feeds) |
+//! | `pattern.rs` | every other pattern, through a regex engine with these classes |
 //!
 //! This file holds what the two share (the character classes) and [`Splitter`], which applies the
 //! patterns of one pre type in order.
@@ -42,10 +42,10 @@
 //!
 //! ## Not covered
 //!
-//! - Patterns outside the part of the ECMAScript grammar that `stl.rs` knows; see its header.
+//! - Patterns with constructs that `pattern.rs` does not know; see its header.
 
 mod custom;
-mod stl;
+mod pattern;
 
 use crate::bytes;
 use crate::generated::unicode::{CATEGORIES, LOWERCASE, WHITESPACE};
@@ -62,17 +62,20 @@ struct Flags {
     any: bool,
 }
 
-/// A Unicode general category, as far as the regex path tells them apart: the first letter of its name, but for the
-/// letters, which are three (llama.cpp's tables from a9d9b7e28652).
+/// A Unicode general category, as far as the patterns tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Category {
-    /// N*: Nd, Nl, No.
+    /// Nd: a decimal digit.
+    Digit,
+    /// Nl, No: any other number.
     Number,
     /// Lu: an uppercase letter.
     Upper,
     /// Ll: a lowercase letter.
     Lower,
-    /// Lt, Lm, Lo: any other letter.
+    /// Lt: a titlecase letter.
+    Title,
+    /// Lm, Lo: any other letter.
     Letter,
     /// P*: Pc, Pd, Ps, Pe, Pi, Pf, Po.
     Punctuation,
@@ -84,29 +87,38 @@ enum Category {
     Other,
 }
 
+impl Category {
+    /// The category a run of the table names.
+    fn of(class: u8) -> Self {
+        match class {
+            b'd' => Category::Digit,
+            b'N' => Category::Number,
+            b'u' => Category::Upper,
+            b'l' => Category::Lower,
+            b't' => Category::Title,
+            b'L' => Category::Letter,
+            b'P' => Category::Punctuation,
+            b'M' => Category::Mark,
+            b'S' => Category::Symbol,
+            // Z, C and U: separators, controls and code points the tables have no entry for.
+            _ => Category::Other,
+        }
+    }
+}
+
 /// The class of one character in the Unicode tables.
 fn category(c: char) -> Category {
     // The run that holds `c` is the last one starting at or before it. There always is one: the
     // first run starts at 0 (a test checks that).
     let after = CATEGORIES.partition_point(|&(start, _)| start <= u32::from(c));
-    match CATEGORIES[after - 1].1 {
-        b'N' => Category::Number,
-        b'u' => Category::Upper,
-        b'l' => Category::Lower,
-        b'L' => Category::Letter,
-        b'P' => Category::Punctuation,
-        b'M' => Category::Mark,
-        b'S' => Category::Symbol,
-        // Z, C and U: separators, controls and code points llama.cpp has no entry for.
-        _ => Category::Other,
-    }
+    Category::of(CATEGORIES[after - 1].1)
 }
 
 fn flags(c: char) -> Flags {
     let category = category(c);
     Flags {
-        letter: matches!(category, Category::Upper | Category::Lower | Category::Letter),
-        number: category == Category::Number,
+        letter: matches!(category, Category::Upper | Category::Lower | Category::Title | Category::Letter),
+        number: matches!(category, Category::Digit | Category::Number),
         mark: category == Category::Mark,
         whitespace: is_llama_whitespace(c),
         any: true,
@@ -131,78 +143,41 @@ pub(crate) fn lower(c: char) -> char {
 /// How one pattern of a pre type is answered.
 #[derive(Debug, Clone)]
 enum Cutter {
-    /// `unicode_regex_split_custom_llama3`, `_qwen2`, `_qwen35` and `_k2_horizon`.
-    Llama3Qwen2 { max_digits: usize, marks: bool, k2: bool },
-    /// `unicode_regex_split_custom_kimi_k2`.
-    KimiK2,
-    /// `unicode_regex_split_custom_afmoe`.
-    Afmoe,
-    /// `unicode_regex_split_custom_gpt2`.
+    /// The patterns of Llama 3, Qwen2, Qwen3.5 and K2 Horizon, which differ in a few alternatives.
+    Llama3Qwen2(custom::Llama3Qwen2),
+    /// GPT-2's.
     Gpt2,
-    /// `unicode_regex_split_custom_newlines`.
+    /// Runs of line feeds and runs of anything else.
     Newlines,
-    /// `unicode_regex_split_custom_raon`.
-    Raon,
-    /// Any other pattern, run by the regex engine of `stl.rs`.
-    Stl(stl::Pattern),
+    /// Any other pattern.
+    Pattern(pattern::Pattern),
 }
 
 impl Cutter {
-    /// Chooses the cutter for one pattern: a hand-written splitter when its text is on the list, else the regex.
+    /// Chooses the cutter for one pattern: a hand-written splitter where there is one, else the regex.
     fn new(pattern: &str) -> Result<Self, String> {
-        // A pattern whose exact text is on a fixed list is not
-        // given to a regex engine; a hand-written function runs.
-        let Some(function) = crate::pre::custom_splitter(pattern) else {
-            return stl::Pattern::compile(pattern).map(Cutter::Stl);
-        };
-        match function {
-            "unicode_regex_split_custom_llama3" => Ok(Cutter::Llama3Qwen2 { max_digits: 3, marks: false, k2: false }),
-            "unicode_regex_split_custom_qwen2" => Ok(Cutter::Llama3Qwen2 { max_digits: 1, marks: false, k2: false }),
-            "unicode_regex_split_custom_qwen35" => Ok(Cutter::Llama3Qwen2 { max_digits: 1, marks: true, k2: false }),
-            "unicode_regex_split_custom_k2_horizon" => {
-                Ok(Cutter::Llama3Qwen2 { max_digits: 3, marks: false, k2: true })
-            }
-            "unicode_regex_split_custom_kimi_k2" => Ok(Cutter::KimiK2),
-            "unicode_regex_split_custom_afmoe" => Ok(Cutter::Afmoe),
-            "unicode_regex_split_custom_gpt2" => Ok(Cutter::Gpt2),
-            "unicode_regex_split_custom_newlines" => Ok(Cutter::Newlines),
-            "unicode_regex_split_custom_raon" => Ok(Cutter::Raon),
-            // This arm catches a function a later pin adds to the list.
-            // DECISION: refuse, and do not run the pattern as a regex instead. The functions are
-            // not always the regex (two of the patterns are not regexes at all), so that
-            // could split differently from llama.cpp without saying so.
-            other => Err(format!("its words are split by llama.cpp's function {other}, which is not implemented here")),
-        }
+        use custom::Llama3Qwen2;
+        // The table names the function llama.cpp has for a pattern. Each gives the pattern's own pieces, so one that has
+        // none here is run as the regex it is.
+        Ok(match crate::pre::custom_splitter(pattern) {
+            Some("unicode_split_llama3") => Cutter::Llama3Qwen2(Llama3Qwen2::LLAMA3),
+            Some("unicode_split_llama3_nc") => Cutter::Llama3Qwen2(Llama3Qwen2::LLAMA3_NC),
+            Some("unicode_split_qwen2") => Cutter::Llama3Qwen2(Llama3Qwen2::QWEN2),
+            Some("unicode_split_qwen35") => Cutter::Llama3Qwen2(Llama3Qwen2::QWEN35),
+            Some("unicode_split_k2_horizon") => Cutter::Llama3Qwen2(Llama3Qwen2::K2_HORIZON),
+            Some("unicode_split_gpt2") => Cutter::Gpt2,
+            Some("unicode_split_newlines") => Cutter::Newlines,
+            _ => Cutter::Pattern(pattern::Pattern::compile(pattern)?),
+        })
     }
 
     /// Cuts one piece into consecutive words that together are all of it.
     fn cut<'a>(&self, piece: &'a str) -> Result<Vec<&'a str>, String> {
         match self {
-            Cutter::Llama3Qwen2 { max_digits, marks, k2 } => {
-                Ok(custom::split_llama3_qwen2(piece, *max_digits, *marks, *k2))
-            }
-            Cutter::KimiK2 => Ok(custom::split_kimi_k2(piece)),
-            Cutter::Afmoe => Ok(custom::split_afmoe(piece)),
+            Cutter::Llama3Qwen2(kind) => Ok(custom::split_llama3_qwen2(piece, *kind)),
             Cutter::Gpt2 => Ok(custom::split_gpt2(piece)),
             Cutter::Newlines => Ok(custom::split_newlines(piece)),
-            Cutter::Raon => Ok(custom::split_raon(piece)),
-            Cutter::Stl(pattern) => {
-                // The regex path answers in codepoint lengths, as llama.cpp's does.
-                let mut words = Vec::new();
-                let mut rest = piece;
-                for length in pattern.cut(piece)? {
-                    // DECISION: a zero length (an empty match) is not kept as an empty
-                    // word. llama.cpp keeps it, but an empty word gives no tokens and no
-                    // later pattern can find anything in it, so the token ids are the same.
-                    if length == 0 {
-                        continue;
-                    }
-                    let end = rest.char_indices().nth(length).map_or(rest.len(), |(offset, _)| offset);
-                    words.push(&rest[..end]);
-                    rest = &rest[end..];
-                }
-                Ok(words)
-            }
+            Cutter::Pattern(pattern) => pattern.cut(piece),
         }
     }
 }
@@ -221,9 +196,7 @@ impl Splitter {
     /// # Errors
     ///
     /// A sentence fragment that says why the pre type cannot be split here, for the caller to put
-    /// after the name of the pre type: one of its patterns goes to a hand-written splitter that
-    /// is not implemented here, mixes Unicode classes with non-ASCII characters (which the collapsed
-    /// text of `stl.rs` cannot match), or uses a regex construct `stl.rs` does not know.
+    /// after the name of the pre type: one of its patterns has a construct `pattern.rs` does not know.
     pub fn new(pre_type: &PreType) -> std::result::Result<Self, String> {
         let cutters = pre_type.regex_exprs.iter().map(|pattern| Cutter::new(pattern)).collect::<Result<_, _>>()?;
         Ok(Self { cutters, byte_encode: pre_type.byte_encode })
@@ -280,7 +253,7 @@ mod tests {
     fn the_tables_are_in_rising_order() {
         assert_eq!(CATEGORIES[0].0, 0);
         assert!(CATEGORIES.windows(2).all(|pair| pair[0].0 < pair[1].0));
-        assert!(CATEGORIES.iter().all(|&(_, class)| b"ulLNMPSZCU".contains(&class)));
+        assert!(CATEGORIES.iter().all(|&(_, class)| b"ultLdNMPSZCU".contains(&class)));
         assert!(LOWERCASE.windows(2).all(|pair| pair[0].0 < pair[1].0));
         assert!(WHITESPACE.windows(2).all(|pair| pair[0] < pair[1]));
     }
@@ -289,9 +262,9 @@ mod tests {
     fn classes_come_from_llama_cpps_tables() {
         assert_eq!(
             (category('a'), category('A'), category('\u{01C5}')),
-            (Category::Lower, Category::Upper, Category::Letter)
+            (Category::Lower, Category::Upper, Category::Title)
         );
-        assert_eq!(category('5'), Category::Number);
+        assert_eq!((category('5'), category('\u{bd}')), (Category::Digit, Category::Number));
         assert_eq!(category('\u{0301}'), Category::Mark);
         assert_eq!(category('!'), Category::Punctuation);
         assert_eq!(category('+'), Category::Symbol);
@@ -323,6 +296,33 @@ mod tests {
         assert_eq!(split("DEFAULT", "ab, cd 1234567!"), ["ab", ",", "Ġcd", "Ġ", "123", "456", "7", "!"]);
     }
 
+    /// Letters outside ASCII are upper or lower case like any other, marks stay in their word, and each script and digit
+    /// group is cut as the pattern of the pre type says.
+    #[test]
+    fn the_patterns_see_unicode() {
+        let raw = |pre_type: &str, text: &str| -> Vec<String> {
+            let mut pieces = vec![text];
+            for cutter in &Splitter::new(gguf_pre_type(pre_type)).unwrap().cutters {
+                pieces = pieces.into_iter().flat_map(|piece| cutter.cut(piece).unwrap()).collect();
+            }
+            pieces.into_iter().map(str::to_owned).collect()
+        };
+        // An accented capital starts a word as a plain one does.
+        assert_eq!(raw("TEKKEN", "l'\u{c9}cole mainE\u{c9}t\u{e9}"), ["l", "'\u{c9}cole", " main", "E\u{c9}t\u{e9}"]);
+        assert_eq!(raw("TEKKEN", "mainEAt"), ["main", "EAt"]);
+        assert_eq!(raw("GPT4O", "\u{dc}BERgro\u{df}'s 2025"), ["\u{dc}BERgro\u{df}'s", " ", "202", "5"]);
+        assert_eq!(
+            raw("KIMI_K2", "\u{4f60}\u{597d}world's 1234!"),
+            ["\u{4f60}\u{597d}", "world's", " ", "123", "4", "!"]
+        );
+        assert_eq!(raw("AFMOE", "ab1234567cd"), ["ab", "1", "234", "567", "cd"]);
+        assert_eq!(
+            raw("RAON", "Hello world \u{4f60}\u{597d} 12345!!/\n"),
+            ["Hello world", " \u{4f60}\u{597d}", " ", "12", "345", "!!/\n"]
+        );
+        assert_eq!(raw("LLAMA3", "it'\u{17f}"), ["it", "'\u{17f}"]);
+    }
+
     #[test]
     fn words_stay_raw_when_the_pre_type_says_so() {
         // GEMMA4 only separates runs of line feeds, and does not byte-encode.
@@ -332,14 +332,81 @@ mod tests {
 
     #[test]
     fn every_pre_type_of_the_table_is_ready() {
-        // A pattern the regex translator does not know, or a hand-written function this module does
-        // not have, would be refused at load. None of the pin's may be, or a file llama.cpp reads
-        // would not load here.
+        // A pattern `pattern.rs` does not know would be refused at load. None of the table's may be, or a file
+        // llama.cpp reads would not load here.
         for pre_type in &PRE_TYPES {
             if let Err(error) = Splitter::new(pre_type) {
                 panic!("{}: {error}", pre_type.name);
             }
         }
+    }
+
+    /// Every hand-written splitter gives the pieces of the pattern it stands for, on texts made of the characters that
+    /// the alternatives tell apart, in every short order and in long random ones.
+    #[test]
+    fn the_hand_written_splitters_are_their_patterns() {
+        let parts = [
+            "a",
+            "S",
+            "s",
+            "\'",
+            "t",
+            "l",
+            "L",
+            "r",
+            "E",
+            "\u{17f}",
+            "\u{212a}",
+            "\u{e9}",
+            "\u{c9}",
+            "\u{1c5}",
+            "\u{4e2d}",
+            "1",
+            "\u{663}",
+            "\u{bd}",
+            "\u{301}",
+            "\u{200d}",
+            " ",
+            "\u{a0}",
+            "\t",
+            "\n",
+            "\r",
+            "!",
+            "/",
+            "+",
+            "\u{2026}",
+            "\u{7f}",
+            "\u{378}",
+            "\u{1f680}",
+        ];
+        let mut texts: Vec<String> = Vec::new();
+        for a in parts {
+            for b in parts {
+                texts.extend(parts.iter().map(|c| format!("{a}{b}{c}")));
+            }
+        }
+        let mut state = 1u64;
+        for _ in 0..3000 {
+            let mut text = String::new();
+            for _ in 0..24 {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                text.push_str(parts[(state >> 33) as usize % parts.len()]);
+            }
+            texts.push(text);
+        }
+        let mut seen = 0;
+        for &(pattern, function) in &crate::generated::pre::CUSTOM_SPLITTERS {
+            let cutter = Cutter::new(pattern).unwrap();
+            if matches!(cutter, Cutter::Pattern(_)) {
+                continue;
+            }
+            seen += 1;
+            let regex = pattern::Pattern::compile(pattern).unwrap();
+            for text in &texts {
+                assert_eq!(cutter.cut(text).unwrap(), regex.cut(text).unwrap(), "{function} on {text:?}");
+            }
+        }
+        assert_eq!(seen, 7);
     }
 
     #[test]

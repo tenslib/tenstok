@@ -13,7 +13,8 @@
 pub static CHECK_TEXT: &str = "\n \n\n \n\n\n \t \t\t \t\n  \n   \n    \n     \n🚀 (normal) 😶\u{200d}🌫\u{fe0f} (multiple emojis concatenated) ✅ 🦙🦙 3 33 333 3333 33333 333333 3333333 33333333 3.3 3..3 3...3 កាន\u{17cb}តែព\u{17b7}សេសអាច😁 ?我想在apple工作1314151天～ ------======= нещо на Български ''''''```````\"\"\"\"......!!!!!!?????? I've been 'told he's there, 'RE you sure? 'M not sure I'll make it, 'D you like some tea? We'Ve a'lL";
 
 /// `(SHA-256 of the ids in hex, the tokenizer.ggml.pre name)`, sorted by hash. A hash that is not here is refused.
-pub static PRE_HASHES: [(&str, &str); 105] = [
+pub static PRE_HASHES: [(&str, &str); 110] = [
+    ("01afdd8ef5978ceb978175f65f846c9773537eeb4ae45ab9c5242bd8bf2224a6", "bilge"),
     ("049ecf7629871e3041641907f3de7c733e4dbfdc736f57d882ba0b0845599754", "deepseek-llm"),
     ("0876d13b50744004aa9aeae05e7b0647eac9d801b5ba4668afc01e709c15e19f", "jina-v2-en"),
     ("0a766d034107bc736a3f2dc4968fd62e54a3570f1454443e0c5a4cc6bd7941ed", "spark2_5"),
@@ -35,6 +36,7 @@ pub static PRE_HASHES: [(&str, &str); 105] = [
     ("36f3066e97b7f3994b379aaacde306c1444c6ae84e81a5ae3cd2b7ed3b8c42d4", "minicpm5"),
     ("3c30d3ad1d6b64202cd222813e7736c2db6e1bd6d67197090fc1211fbc612ae7", "bloom"),
     ("3ce83efda5659b07b1ad37ca97ca5797ea4285d9b9ab0dc679e4a720c9da7454", "gpt-2"),
+    ("3cf38efd6f790de87c7d3e13011317a2614120ad3fea535981509eef7e153699", "gpt-2"),
     ("3eda48b4c4dc7de733d1a8b3e3b4a85243dbbf704da2ee9d42c6beced8897896", "falcon-h1"),
     ("48f8e02c0359c0bbdd82f26909171fac1c18a457bb47573ed1fe3bbb2c1cfd4b", "falcon-h1"),
     ("49fc0303c9e0d2c2c565c510f64b2d9b271276acdcdadff733249eda9f7d59df", "afmoe"),
@@ -82,6 +84,7 @@ pub static PRE_HASHES: [(&str, &str); 105] = [
     ("a0b64b4385f123663873756336c085744376d015ff328bb1d901598f63c44152", "modern-bert"),
     ("a1336059768a55c99a734006ffb02203cd450fed003e9a71886c88acf24fdbc2", "glm4"),
     ("a1e163ecab2e718a4c829d1148b6e86824ec36163bb71941c3dca9cd5ac25756", "mellum"),
+    ("a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41", "gpt-2"),
     ("a6b57017d60e6edb4d88ecc2845188e0eb333a70357e45dcc9b53964a73bbae6", "falcon-h1"),
     ("a8594e3edff7c29c003940395316294b2c623e09894deebbc65f33f1515df79e", "dbrx"),
     ("a9af07a84191f55098b248ae6f3dfe9e32d3190bebe8eafd91c1ddec9bc3449f", "k2-horizon"),
@@ -108,7 +111,9 @@ pub static PRE_HASHES: [(&str, &str); 105] = [
     ("d5420e601e979078c670bc503d9ac411c311fa76b76a76267c31e0d6ba816637", "flint"),
     ("d5f1dd6f980fec569fb218a81a7658ac45fc56b38c5a0adeb1c232fbe04ef5ec", "seed-coder"),
     ("d772b220ace2baec124bed8cfafce0ead7d6c38a4b65ef11261cf9d5d62246d1", "tiny_aya"),
+    ("dd29ddb08bd5e061e622ac26801218dec521be7d720b7a10fc7abcb2c42a7221", "qwen2"),
     ("df1bc34a6366466bcb36a9a1b1cc0afdb08cfe21c9250602c930f159085390a9", "gpt-2"),
+    ("e3601052bbf874e4485e8446b502a3b7c0ddf997401909d8171be9296a691bb6", "gpt-2"),
     ("e4d54df1ebc1f2b91acd986c5b51aa50837d5faf7c7398e73c1f9e9ee5d19869", "kanana2"),
     ("e636dc30a262dcc0d8c323492e32ae2b70728f4df7dfe9737d9f920a282b8aea", "qwen2"),
     ("e6ddf9c6686791c12d698d34c31ab9be1fea9af5a3d9a6909783ab382198ae1c", "hy_v4"),

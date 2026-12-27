@@ -1,19 +1,13 @@
-//! # The hand-written word splitters (`unicode_regex_split_custom_*`)
+//! # The hand-written word splitters
 //!
-//! A few split patterns are not run through a regex engine. The pattern text is compared with a
-//! fixed list and, on a match, a hand-written function runs that gives the same words as the pattern
-//! would. This file has those functions:
+//! A few split patterns, those of the most used models, are not run through a regex engine: a function here gives the same
+//! words faster. A test in the parent module holds each against its pattern.
 //!
-//! | function here | splitter name ([`crate::pre::custom_splitter`]) | pattern |
-//! |---|---|---|
-//! | [`split_llama3_qwen2`] | `_llama3`, `_qwen2`, `_qwen35`, `_k2_horizon` | the Llama 3 / Qwen pattern below |
-//! | [`split_gpt2`] | `_gpt2` | the GPT-2 pattern below |
-//! | [`split_newlines`] | `_newlines` | `[^\n]+\|[\n]+` |
-//! | [`split_kimi_k2`] | `_kimi_k2` | `\p{Han}+`, which only names the function |
-//! | [`split_afmoe`] | `_afmoe` | `\p{AFMoE_digits}` and `\d{1,3}(?=(?:\d{3})*\b)`, likewise |
-//!
-//! For the last two the pattern text does not say what the function does: the function is
-//! the definition.
+//! | function | patterns |
+//! |---|---|
+//! | [`split_llama3_qwen2`] | the Llama 3 pattern below and its relatives ([`Llama3Qwen2`]) |
+//! | [`split_gpt2`] | the GPT-2 pattern below |
+//! | [`split_newlines`] | `[^\n]+\|\n+` |
 //!
 //! The Llama 3 pattern (Qwen2 differs only in taking digits one at a time):
 //!
@@ -91,18 +85,35 @@ impl<'a> Scan<'a> {
     }
 }
 
-/// Splits `text` into words by the Llama 3 and Qwen patterns.
-///
-/// `max_digits` is how many digits one word may hold: 3 for the `_llama3` and `_k2_horizon`
-/// splitters, 1 for `_qwen2` and `_qwen35`. `marks` is true for `_qwen35` only, where a combining mark
-/// (category M) counts as a letter. `k2` is true for `_k2_horizon` only: a mark, U+200C and U+200D
-/// continue a run of letters without being letters for the punctuation alternative, and the `s` of
-/// a contraction may be U+017F (long s).
+/// What tells the Llama 3 pattern and its relatives apart.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Llama3Qwen2 {
+    /// Whether an English contraction (`'s`, `'LL`) is a word of its own.
+    contractions: bool,
+    /// How many digits one word may hold.
+    max_digits: usize,
+    /// Whether a combining mark counts as a letter.
+    marks: bool,
+    /// Whether a mark, U+200C and U+200D continue a run of letters without being letters for the punctuation
+    /// alternative.
+    joiners: bool,
+}
+
+impl Llama3Qwen2 {
+    pub(super) const LLAMA3: Self = Self { contractions: true, max_digits: 3, marks: false, joiners: false };
+    pub(super) const LLAMA3_NC: Self = Self { contractions: false, ..Self::LLAMA3 };
+    pub(super) const QWEN2: Self = Self { max_digits: 1, ..Self::LLAMA3 };
+    pub(super) const QWEN35: Self = Self { marks: true, ..Self::QWEN2 };
+    pub(super) const K2_HORIZON: Self = Self { joiners: true, ..Self::LLAMA3 };
+}
+
+/// Splits `text` into words by the Llama 3 pattern or a relative of it.
 ///
 /// The words are slices of `text`, in order, and together they are all of it.
-pub(super) fn split_llama3_qwen2(text: &str, max_digits: usize, marks: bool, k2: bool) -> Vec<&str> {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split_custom_llama3, _qwen2, _qwen35 and _k2_horizon: the steps below are
-    // theirs, in the same order (the four differ in the digit run, the marks and one alternative).
+pub(super) fn split_llama3_qwen2(text: &str, kind: Llama3Qwen2) -> Vec<&str> {
+    // UPSTREAM llama.cpp 9835ebd03ce7 src/unicode.cpp unicode_split_llama3, _llama3_nc, _qwen2, _qwen35 and _k2_horizon: the
+    // steps below are theirs, in the same order.
+    let Llama3Qwen2 { contractions, max_digits, marks, joiners } = kind;
     let mut scan = Scan::new(text);
     let n = scan.len();
     // What counts as a letter for this function.
@@ -110,7 +121,7 @@ pub(super) fn split_llama3_qwen2(text: &str, max_digits: usize, marks: bool, k2:
     // What a run of letters is made of. A position past the end is in no run.
     let in_run = |scan: &Scan, i: usize| {
         let f = scan.flag(i);
-        letter(f) || (k2 && (f.mark || matches!(scan.at(i), Some('\u{200C}' | '\u{200D}'))))
+        letter(f) || (joiners && (f.mark || matches!(scan.at(i), Some('\u{200C}' | '\u{200D}'))))
     };
 
     let mut pos = 0;
@@ -118,10 +129,10 @@ pub(super) fn split_llama3_qwen2(text: &str, max_digits: usize, marks: bool, k2:
         let cp = scan.chars[pos];
         let f = scan.flag(pos);
 
-        // (?i:'s|'t|'re|'ve|'m|'ll|'d)
-        if cp == '\'' && pos + 1 < n {
+        // (?i:'s|'t|'re|'ve|'m|'ll|'d), where U+017F (long s) is an s too
+        if contractions && cp == '\'' && pos + 1 < n {
             let mut a = lower(scan.chars[pos + 1]);
-            if k2 && a == '\u{017F}' {
+            if a == '\u{017F}' {
                 a = 's';
             }
             if matches!(a, 's' | 't' | 'm' | 'd') {
@@ -206,255 +217,6 @@ pub(super) fn split_llama3_qwen2(text: &str, max_digits: usize, marks: bool, k2:
     scan.words
 }
 
-/// The CJK ideograph blocks that count as Han here: the unified ideographs, extensions
-/// A to F, and the two compatibility blocks. Inclusive ranges.
-const HAN: [(u32, u32); 9] = [
-    (0x4E00, 0x9FFF),
-    (0x3400, 0x4DBF),
-    (0x20000, 0x2A6DF),
-    (0x2A700, 0x2B73F),
-    (0x2B740, 0x2B81F),
-    (0x2B820, 0x2CEAF),
-    (0x2CEB0, 0x2EBEF),
-    (0xF900, 0xFAFF),
-    (0x2F800, 0x2FA1F),
-];
-
-/// Splits `text` into words as the `_kimi_k2` splitter does: runs of Han characters;
-/// words of other letters with one optional leading character and one optional English contraction;
-/// numbers in groups of up to three; punctuation; whitespace as in the Llama 3 pattern.
-///
-/// The words are slices of `text`, in order, and together they are all of it.
-pub(super) fn split_kimi_k2(text: &str) -> Vec<&str> {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split_custom_kimi_k2: the steps below are its, in the same order.
-    let mut scan = Scan::new(text);
-    let n = scan.len();
-    let han = |scan: &Scan, i: usize| {
-        scan.at(i).is_some_and(|c| HAN.iter().any(|&(first, last)| (first..=last).contains(&u32::from(c))))
-    };
-    // A letter that is not Han.
-    let other_letter = |scan: &Scan, i: usize| scan.flag(i).letter && !han(scan, i);
-
-    let mut pos = 0;
-    while pos < n {
-        let cp = scan.chars[pos];
-        let f = scan.flag(pos);
-
-        // \p{Han}+
-        if han(&scan, pos) {
-            while han(&scan, pos) {
-                pos += 1;
-            }
-            scan.add(pos);
-            continue;
-        }
-
-        // [^\r\n\p{L}\p{N}]? + letters that are not Han + an optional contraction.
-        let lead = !(cp == '\r' || cp == '\n' || f.letter || f.number);
-        if other_letter(&scan, pos) || (lead && other_letter(&scan, pos + 1)) {
-            if lead {
-                pos += 1;
-            }
-            while other_letter(&scan, pos) {
-                pos += 1;
-            }
-            if scan.at(pos) == Some('\'') && pos + 1 < n {
-                let a = lower(scan.chars[pos + 1]);
-                if matches!(a, 's' | 't' | 'm' | 'd') {
-                    pos += 2;
-                } else if pos + 2 < n && matches!((a, lower(scan.chars[pos + 2])), ('r', 'e') | ('v', 'e') | ('l', 'l'))
-                {
-                    pos += 3;
-                }
-            }
-            scan.add(pos);
-            continue;
-        }
-
-        // \p{N}{1,3}
-        if f.number {
-            let mut start = pos;
-            while scan.flag(pos).number {
-                pos += 1;
-                if pos - start >= 3 {
-                    scan.add(pos);
-                    start = pos;
-                }
-            }
-            scan.add(pos);
-            continue;
-        }
-
-        // ' ?[^\s\p{L}\p{N}]+[\r\n]*'
-        let mut f2 = if cp == ' ' { scan.flag(pos + 1) } else { f };
-        if !(f2.whitespace || f2.letter || f2.number) && f2.any {
-            if cp == ' ' {
-                pos += 1;
-            }
-            while !(f2.whitespace || f2.letter || f2.number) && f2.any {
-                pos += 1;
-                f2 = scan.flag(pos);
-            }
-            while scan.is_newline(pos) {
-                pos += 1;
-            }
-            scan.add(pos);
-            continue;
-        }
-
-        // The whitespace alternatives, as in `split_llama3_qwen2`.
-        let (mut k, mut last) = (0, 0);
-        while scan.flag(pos + k).whitespace {
-            if scan.is_newline(pos + k) {
-                last = pos + k + 1;
-            }
-            k += 1;
-        }
-        if last > 0 {
-            pos = last;
-        } else if k > 1 && scan.at(pos + k).is_some() {
-            pos += k - 1;
-        } else if k > 0 {
-            pos += k;
-        } else {
-            pos += 1;
-        }
-        scan.add(pos);
-    }
-    scan.words
-}
-
-/// Splits `text` as the `_afmoe` splitter does: a run of numbers is cut into groups of
-/// three counted from its right end, so the first group has one to three. Nothing else is cut: text
-/// that is not a number stays joined to the first group of the run that follows it, and what follows
-/// the last run is one piece.
-///
-/// The words are slices of `text`, in order, and together they are all of it.
-pub(super) fn split_afmoe(text: &str) -> Vec<&str> {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split_custom_afmoe.
-    let mut scan = Scan::new(text);
-    let n = scan.len();
-    let mut pos = 0;
-    while pos < n {
-        if !scan.flag(pos).number {
-            pos += 1;
-            continue;
-        }
-        let start = pos;
-        while pos < n && scan.flag(pos).number {
-            pos += 1;
-        }
-        let mut cut = start + (pos - start) % 3;
-        if cut > start {
-            scan.add(cut);
-        }
-        while cut < pos {
-            cut += 3;
-            scan.add(cut);
-        }
-    }
-    scan.add(n);
-    scan.words
-}
-
-/// Splits `text` into words by the RAON pre type's pattern, whose CJK ranges
-/// are U+4E00..=U+9FA5 and U+3040..=U+30FF.
-///
-/// The words are slices of `text`, in order, and together they are all of it.
-pub(super) fn split_raon(text: &str) -> Vec<&str> {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split_custom_raon.
-    let mut scan = Scan::new(text);
-    let n = scan.len();
-    let cjk =
-        |scan: &Scan, i: usize| scan.at(i).is_some_and(|c| matches!(u32::from(c), 0x4E00..=0x9FA5 | 0x3040..=0x30FF));
-    let letter = |scan: &Scan, i: usize| scan.flag(i).letter && !cjk(scan, i);
-    let punct = |scan: &Scan, i: usize| {
-        let f = scan.flag(i);
-        i < n && !(f.whitespace || f.letter || f.number)
-    };
-    let mut pos = 0;
-    while pos < n {
-        // One optional leading space.
-        let mut p2 = pos + usize::from(scan.at(pos) == Some(' '));
-        if cjk(&scan, p2) {
-            while cjk(&scan, p2) {
-                p2 += 1;
-            }
-            scan.add(p2);
-            pos = p2;
-            continue;
-        }
-        if letter(&scan, p2) {
-            loop {
-                p2 += 1;
-                while scan.flag(p2).mark {
-                    p2 += 1;
-                }
-                if letter(&scan, p2) {
-                    continue;
-                }
-                // One space joins two runs of letters.
-                if scan.at(p2) == Some(' ') && letter(&scan, p2 + 1) {
-                    p2 += 1;
-                    continue;
-                }
-                break;
-            }
-            scan.add(p2);
-            pos = p2;
-            continue;
-        }
-        if scan.flag(pos).number {
-            // No leading space; groups of three from the right.
-            let start = pos;
-            while pos < n && scan.flag(pos).number {
-                pos += 1;
-            }
-            let mut cut = start + (pos - start) % 3;
-            if cut > start {
-                scan.add(cut);
-            }
-            while cut < pos {
-                cut += 3;
-                scan.add(cut);
-            }
-            continue;
-        }
-        if punct(&scan, p2) {
-            while punct(&scan, p2) {
-                p2 += 1;
-            }
-            while matches!(scan.at(p2), Some('\r' | '\n' | '/')) {
-                p2 += 1;
-            }
-            scan.add(p2);
-            pos = p2;
-            continue;
-        }
-        let (mut k, mut last) = (0, 0);
-        while scan.flag(pos + k).whitespace {
-            if scan.is_newline(pos + k) {
-                last = pos + k + 1;
-            }
-            k += 1;
-        }
-        if last > 0 {
-            // \s*[\r\n]+
-            pos = last;
-        } else if k > 1 && pos + k < n {
-            // \s+(?!\S)
-            pos += k - 1;
-        } else if k > 0 {
-            // \s+
-            pos += k;
-        } else {
-            pos += 1;
-        }
-        scan.add(pos);
-    }
-    scan.words
-}
-
 /// The three kinds of run the GPT-2 pattern takes after its optional leading space.
 #[derive(Debug, Clone, Copy)]
 enum Run {
@@ -478,11 +240,11 @@ impl Run {
     }
 }
 
-/// Splits `text` into words by the GPT-2 pattern (`_gpt2`).
+/// Splits `text` into words by the GPT-2 pattern.
 ///
 /// The words are slices of `text`, in order, and together they are all of it.
 pub(super) fn split_gpt2(text: &str) -> Vec<&str> {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split_custom_gpt2: the steps below are its, in the same order.
+    // UPSTREAM llama.cpp 9835ebd03ce7 src/unicode.cpp unicode_split_gpt2: the steps below are its, in the same order.
     let mut scan = Scan::new(text);
     let n = scan.len();
 
@@ -538,12 +300,12 @@ pub(super) fn split_gpt2(text: &str) -> Vec<&str> {
     scan.words
 }
 
-/// Splits `text` into runs of line feeds (U+000A) and runs of anything else (`_newlines`, for the
-/// pattern `[^\n]+|[\n]+`).
+/// Splits `text` into runs of line feeds (U+000A) and runs of anything else (the
+/// pattern `[^\n]+|\n+`).
 ///
 /// The words are slices of `text`, in order, and together they are all of it.
 pub(super) fn split_newlines(text: &str) -> Vec<&str> {
-    // UPSTREAM llama.cpp f6d944f6d5d3 src/unicode.cpp unicode_regex_split_custom_newlines.
+    // UPSTREAM llama.cpp 9835ebd03ce7 src/unicode.cpp unicode_split_newlines.
     let mut words = Vec::new();
     let mut start = 0;
     let mut previous: Option<bool> = None;
@@ -568,45 +330,28 @@ mod tests {
     #[test]
     fn k2_horizon_keeps_marks_and_joiners_in_a_word() {
         let text = "it'\u{17F} a\u{301}b\u{200D}c";
-        assert_eq!(split_llama3_qwen2(text, 3, false, true), ["it", "'\u{17F}", " a\u{301}b\u{200D}c"]);
-        // The Llama 3 function ends the word at the mark and at the joiner; each then leads the next.
-        assert_eq!(split_llama3_qwen2(text, 3, false, false), ["it", "'\u{17F}", " a", "\u{301}b", "\u{200D}c"]);
-    }
-
-    #[test]
-    fn kimi_k2_takes_han_runs_apart_from_other_letters() {
-        assert_eq!(split_kimi_k2("你好world's 1234!"), ["你好", "world's", " ", "123", "4", "!"]);
-        assert_eq!(split_kimi_k2(" héllo中文 x"), [" héllo", "中文", " x"]);
-        assert_eq!(split_kimi_k2("a  \n b"), ["a", "  \n", " b"]);
-        assert_eq!(split_kimi_k2("We'LL go"), ["We'LL", " go"]);
-    }
-
-    #[test]
-    fn afmoe_groups_digits_from_the_right_and_cuts_nothing_else() {
-        assert_eq!(split_afmoe("ab1234567cd89"), ["ab1", "234", "567", "cd89"]);
-        assert_eq!(split_afmoe("123456"), ["123", "456"]);
-        assert_eq!(split_afmoe("12 x"), ["12", " x"]);
-        assert_eq!(split_afmoe("no digits"), ["no digits"]);
-        assert!(split_afmoe("").is_empty());
+        assert_eq!(split_llama3_qwen2(text, Llama3Qwen2::K2_HORIZON), ["it", "'\u{17F}", " a\u{301}b\u{200D}c"]);
+        // Llama 3 ends the word at the mark and at the joiner; each then leads the next.
+        assert_eq!(split_llama3_qwen2(text, Llama3Qwen2::LLAMA3), ["it", "'\u{17F}", " a", "\u{301}b", "\u{200D}c"]);
     }
 
     #[test]
     fn splits_like_the_llama3_regex() {
-        assert_eq!(split_llama3_qwen2("Hello world", 3, false, false), ["Hello", " world"]);
+        assert_eq!(split_llama3_qwen2("Hello world", Llama3Qwen2::LLAMA3), ["Hello", " world"]);
         assert_eq!(
-            split_llama3_qwen2("I'm 12345 ok!!\n\nyes", 3, false, false),
+            split_llama3_qwen2("I'm 12345 ok!!\n\nyes", Llama3Qwen2::LLAMA3),
             ["I", "'m", " ", "123", "45", " ok", "!!\n\n", "yes"]
         );
-        assert_eq!(split_llama3_qwen2("a   b", 3, false, false), ["a", "  ", " b"]);
-        assert_eq!(split_llama3_qwen2("x \n y", 3, false, false), ["x", " \n", " y"]);
-        assert_eq!(split_llama3_qwen2("héllo wörld", 3, false, false), ["héllo", " wörld"]);
+        assert_eq!(split_llama3_qwen2("a   b", Llama3Qwen2::LLAMA3), ["a", "  ", " b"]);
+        assert_eq!(split_llama3_qwen2("x \n y", Llama3Qwen2::LLAMA3), ["x", " \n", " y"]);
+        assert_eq!(split_llama3_qwen2("héllo wörld", Llama3Qwen2::LLAMA3), ["héllo", " wörld"]);
         // The contractions are matched without regard to case.
-        assert_eq!(split_llama3_qwen2("I'M", 3, false, false), ["I", "'M"]);
+        assert_eq!(split_llama3_qwen2("I'M", Llama3Qwen2::LLAMA3), ["I", "'M"]);
     }
 
     #[test]
     fn qwen_splits_digits_one_at_a_time() {
-        assert_eq!(split_llama3_qwen2("2024", 1, false, false), ["2", "0", "2", "4"]);
+        assert_eq!(split_llama3_qwen2("2024", Llama3Qwen2::QWEN2), ["2", "0", "2", "4"]);
     }
 
     #[test]
@@ -614,10 +359,10 @@ mod tests {
         // U+0301 COMBINING ACUTE ACCENT is category Mn. Without `marks` it ends the word, and is then
         // the one leading non-letter of the next; with `marks` it continues the word.
         let text = "e\u{301}a";
-        assert_eq!(split_llama3_qwen2(text, 1, false, false), ["e", "\u{301}a"]);
-        assert_eq!(split_llama3_qwen2(text, 1, true, false), [text]);
+        assert_eq!(split_llama3_qwen2(text, Llama3Qwen2::QWEN2), ["e", "\u{301}a"]);
+        assert_eq!(split_llama3_qwen2(text, Llama3Qwen2::QWEN35), [text]);
         // A mark may also start a word, and takes the leading space with it.
-        assert_eq!(split_llama3_qwen2("a \u{301}b", 1, true, false), ["a", " \u{301}b"]);
+        assert_eq!(split_llama3_qwen2("a \u{301}b", Llama3Qwen2::QWEN35), ["a", " \u{301}b"]);
     }
 
     #[test]
@@ -644,18 +389,10 @@ mod tests {
     }
 
     #[test]
-    fn raon_keeps_cjk_runs_and_joins_letter_runs_with_one_space() {
-        assert_eq!(
-            split_raon("Hello world 你好 12345 ok!!/\n  x"),
-            ["Hello world", " 你好", " ", "12", "345", " ok", "!!/\n", " ", " x"]
-        );
-    }
-
-    #[test]
     fn words_cover_the_text() {
         let text = "Zażółć gęślą jaźń — 東京 2025! \t\r\nend  ";
-        assert_eq!(split_llama3_qwen2(text, 3, false, false).concat(), text);
-        assert_eq!(split_llama3_qwen2(text, 1, true, false).concat(), text);
+        assert_eq!(split_llama3_qwen2(text, Llama3Qwen2::LLAMA3).concat(), text);
+        assert_eq!(split_llama3_qwen2(text, Llama3Qwen2::QWEN35).concat(), text);
         assert_eq!(split_gpt2(text).concat(), text);
         assert_eq!(split_newlines(text).concat(), text);
     }

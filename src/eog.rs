@@ -299,6 +299,24 @@ pub(super) fn strip_attributes(
             attrs[token(text)? as usize].remove(TokenAttrs::RSTRIP);
         }
         Ok(None)
+    } else if names.architecture == "aion" {
+        // UPSTREAM llama.cpp 9835ebd03ce7 src/llama-vocab.cpp llama_vocab::impl::load (77aef257b3)
+        const TURNS: [&str; 10] = [
+            "<|assistant|>",
+            "<|end|>",
+            "<|user|>",
+            "<|system|>",
+            "<|tool|>",
+            "<|/tool|>",
+            "<|tool_call|>",
+            "<|/tool_call|>",
+            "<|tool_response|>",
+            "<|tag|>",
+        ];
+        for &t in TURNS.iter().filter_map(|text| by_text.get(*text)) {
+            attrs[t as usize].insert(TokenAttrs::RSTRIP);
+        }
+        Ok(None)
     } else if name.contains("modern-bert") {
         Ok(mask("[MASK]", attrs))
     } else {
@@ -404,6 +422,15 @@ mod tests {
         let (by_text, mut attrs) = vocab(&["<unk>", "<s>", "</s>"]);
         let error = strip_attributes(&mut attrs, &by_text, Names { name: "phi-3", ..Names::default() }).unwrap_err();
         assert!(error.contains("<|endoftext|>"), "{error}");
+
+        // aion's turn tokens, by the architecture's exact name; those the vocabulary lacks are passed over.
+        let aion = |architecture: &'static str| {
+            let (by_text, mut attrs) = vocab(&["a", "<|user|>", "<|end|>", "<|endoftext|>"]);
+            strip_attributes(&mut attrs, &by_text, Names { architecture, ..Names::default() }).unwrap();
+            attrs.iter().map(|a| a.has(TokenAttrs::RSTRIP)).collect::<Vec<_>>()
+        };
+        assert_eq!(aion("aion"), [false, true, true, false]);
+        assert_eq!(aion("aion2"), [false; 4]);
 
         // The mask cases, and that the first case that applies is the only one taken.
         let (by_text, mut attrs) = vocab(&tokens);

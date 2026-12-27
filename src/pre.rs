@@ -47,8 +47,8 @@ pub struct Pre {
 pub struct PreType {
     /// The name, for example `"LLAMA3"`.
     pub name: &'static str,
-    /// The split patterns, applied in order: each cuts the pieces the earlier ones left. They are in the ECMAScript
-    /// grammar of C++ `std::regex`, with `\p{..}` classes that are rewritten before they run ([`crate::split`]).
+    /// The split patterns, applied in order: each cuts the pieces the earlier ones left. They are regular
+    /// expressions over code points, whose classes are the fixed ones of [`crate::split`].
     pub regex_exprs: &'static [&'static str],
     /// True when the words are byte-encoded with the GPT-2 table before merging; false when they stay raw UTF-8.
     pub byte_encode: bool,
@@ -75,9 +75,8 @@ pub fn pre_type(name: &str) -> Option<&'static PreType> {
     PRE_TYPES.iter().find(|pre_type| pre_type.name == name)
 }
 
-/// The hand-written splitter that answers a split pattern, when there is one: the whole pattern text is compared
-/// with a fixed list before a regex engine is used. The result is the splitter's name, such as
-/// `"unicode_regex_split_custom_llama3"`.
+/// The name of llama.cpp's hand-written function for a split pattern, when it has one, such as
+/// `"unicode_split_llama3"`. The function gives the pattern's own pieces, faster; the most used have one here too.
 pub fn custom_splitter(pattern: &str) -> Option<&'static str> {
     CUSTOM_SPLITTERS.iter().find(|(text, _)| *text == pattern).map(|(_, function)| *function)
 }

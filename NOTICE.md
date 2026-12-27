@@ -105,6 +105,3 @@ LICENSE-APACHE.
   `encoder.py`), which every byte-level vocabulary is written with.
 - A SentencePiece vocabulary and its normalization map (`precompiled_charsmap`) are SentencePiece's
   (https://github.com/google/sentencepiece, Apache License 2.0).
-- llama.cpp runs some of its split patterns with the C++ standard library's `std::regex`. `src/split/stl.rs` gives
-  what GCC's libstdc++ gives for them (its ECMAScript grammar and its match iteration), which was read to find out
-  what that is.

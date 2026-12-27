@@ -23,7 +23,7 @@ pub const DEFAULT_CLEAN_SPACES: bool = true;
 pub const ABSENT_PRE_TYPE: &str = "DEFAULT";
 
 /// Every value of `tokenizer.ggml.pre` llama.cpp accepts, sorted by name.
-pub static PRE: [Pre; 103] = [
+pub static PRE: [Pre; 104] = [
     Pre {
         name: "a.x-4.0",
         pre_type: "GPT2",
@@ -63,6 +63,18 @@ pub static PRE: [Pre; 103] = [
     Pre {
         name: "bailingmoe2",
         pre_type: "BAILINGMOE",
+        ignore_merges: None,
+        add_bos: None,
+        clean_spaces: Some(false),
+        escape_whitespaces: None,
+        add_sep: None,
+        clears_bos_id: false,
+        lowercase: None,
+        prepend_scheme: None,
+    },
+    Pre {
+        name: "bilge",
+        pre_type: "BILGE",
         ignore_merges: None,
         add_bos: None,
         clean_spaces: Some(false),
@@ -257,7 +269,7 @@ pub static PRE: [Pre; 103] = [
         pre_type: "EXAONE_MOE",
         ignore_merges: None,
         add_bos: None,
-        clean_spaces: None,
+        clean_spaces: Some(false),
         escape_whitespaces: None,
         add_sep: None,
         clears_bos_id: false,
@@ -1263,57 +1275,65 @@ pub static PRE: [Pre; 103] = [
 ];
 
 /// The split patterns of each pre type, in the order they are applied, and whether its words are byte-encoded with the GPT-2 table. Sorted by name.
-pub static PRE_TYPES: [PreType; 66] = [
+pub static PRE_TYPES: [PreType; 67] = [
     PreType {
         name: "AFMOE",
         regex_exprs: &[
-            "\\p{AFMoE_digits}",
-            "[一-鿿㐀-䶿豈-\u{faff}\u{3040}-ゟ゠-ヿ･-ﾟ⼀-\u{2fdf}เ-\u{e7f}\u{e80}-\u{eff}ក-\u{17ff}က-႟ꩠ-ꩿꧠ-\u{a9ff}가-\u{d7af}ᄀ-ᇿ]+",
-            "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\\r\\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "\\p{N}+",
+            "\\p{Nd}{1,3}(?=(?:\\p{Nd}{3})*(?!\\p{Nd}))",
+            "[⼀-\\u2FDF\\u3040-ヿ㐀-䶿一-鿿豈-\\uFAFF･-ﾟ]+|[\\u0E00-\\u0E7F]+|[\\u0E80-\\u0EFF]+|[ក-\\u17FF]+|[က-႟ꧠ-\\uA9FFꩠ-ꩿ]+|[ᄀ-ᇿ가-\\uD7AF]+",
+            "[!-/:-@\\[-`{-~][A-Za-z]+|[^\\n\\r\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "BAILINGMOE",
         regex_exprs: &[
-            "'(?:[sSdDmMtT]|[lL][lL]|[vV][eE]|[rR][eE])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]|\\s+(?!\\S)|\\s+",
+            "'(?:[DMSTdmstſ]|[Ll][Ll]|[Vv][Ee]|[Rr][Ee])|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
-    PreType { name: "BLOOM", regex_exprs: &[" ?[^(\\s|.,!?…。，、।۔،)]+"], byte_encode: true },
+    PreType {
+        name: "BILGE",
+        regex_exprs: &[
+            "[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        ],
+        byte_encode: true,
+    },
+    PreType { name: "BLOOM", regex_exprs: &[" ?[^!(),.?|،۔।…、。，\\s]+"], byte_encode: true },
     PreType {
         name: "CHAMELEON",
         regex_exprs: &[
             "<sentinel:[0-9]+>",
-            "(IMGIMG)((A|B|C|D|E|F|G|H|I){1,4})Z",
-            "([\\t\\n]|    |  )",
+            "IMGIMG[A-I]{1,4}Z",
+            "[\\t\\n]|    |  ",
             "\\p{N}",
-            "[\\p{P}!-/:-@\\[-`{-~]",
-            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)",
+            "[!-/:-@\\[-`{-~\\p{P}]",
+            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)",
         ],
         byte_encode: true,
     },
     PreType {
         name: "CHATGLM4",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "CODESHELL",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "COMMAND_R",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "DBRX",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
@@ -1321,57 +1341,57 @@ pub static PRE_TYPES: [PreType; 66] = [
         name: "DEEPSEEK3_LLM",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+",
+            "[\\u3040-ヿ一-龥]+",
+            "[!-/:-@\\[-`{-~][A-Za-z]+|[^\\n\\r\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "DEEPSEEK_CODER",
-        regex_exprs: &["[\r\n]", "\\s?\\p{L}+", "\\s?\\p{P}+", "[一-龥ࠀ-一가-\u{d7ff}]+", "\\p{N}"],
+        regex_exprs: &["[\\n\\r]", "\\s?\\p{L}+", "\\s?\\p{P}+", "[ࠀ-龥가-\\uD7FF]+", "\\p{N}"],
         byte_encode: true,
     },
     PreType {
         name: "DEEPSEEK_LLM",
         regex_exprs: &[
-            "[\r\n]",
+            "[\\n\\r]",
             "\\s?[A-Za-zµÀ-ÖØ-öø-ƺƼ-ƿǄ-ʓʕ-ʯͰ-ͳͶͷͻ-ͽͿΆΈ-ΊΌΎ-ΡΣ-ϵϷ-ҁҊ-ԯԱ-ՖႠ-ჅᎠ-Ᏽᏸ-ᏽᲐ-ᲺᲽ-Ჿᴀ-ᴫᵫ-ᵷᵹ-ᶚḀ-ἕἘ-Ἕἠ-ὅὈ-Ὅὐ-ὗὙὛὝὟ-ώᾀ-ᾴᾶ-ᾼιῂ-ῄῆ-ῌῐ-ΐῖ-Ίῠ-Ῥῲ-ῴῶ-ῼℂℇℊ-ℓℕℙ-ℝℤΩℨK-ℭℯ-ℴℹℼ-ℿⅅ-ⅉⅎↃↄⰀ-ⱻⱾ-ⳤⳫ-ⳮⳲⳳꙀ-ꙭꚀ-ꚛꜢ-ꝯꝱ-ꞇꞋ-ꞎꭰ-ꮿﬀ-ﬆﬓ-ﬗＡ-Ｚａ-ｚ𐐀-𐑏𐒰-𐓓𐓘-𐓻𐲀-𐲲𐳀-𐳲𑢠-𑣟𞤀-𞥃]+",
-            "\\s?[!-/:-~！-／：-～‘-‟\u{3000}-。]+",
+            "\\s?[!-/:-~‘-‟\\u3000-。！-／：-～]+",
             "\\s+$",
-            "[一-龥ࠀ-一가-\u{d7ff}]+",
-            "\\p{N}+",
+            "[ࠀ-龥가-\\uD7FF]+",
+            "\\p{N}",
         ],
         byte_encode: true,
     },
     PreType {
         name: "DEFAULT",
         regex_exprs: &[
-            "[\\p{P}\\$\\+<=>\\^~\\|]+",
-            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)",
+            "[$+<->\\^|~\\p{P}]+",
+            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)",
             "\\p{N}+",
-            "[0-9][0-9][0-9]",
+            "[0-9]{3}",
         ],
         byte_encode: true,
     },
-    PreType { name: "DOMYN_SMALL", regex_exprs: &["[^\\n]+|[\\n]+"], byte_encode: false },
+    PreType { name: "DOMYN_SMALL", regex_exprs: &["[^\\n]+|\\n+"], byte_encode: false },
     PreType {
         name: "EXAONE",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "EXAONE_MOE",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?(?:\\p{L}\\p{M}*(?: \\p{L}\\p{M}*)*)+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]?|\\s*[\\r\\n]|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?(?:\\p{L}\\p{M}*(?: \\p{L}\\p{M}*)*)+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]?|\\s*[\\n\\r]|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "FALCON",
         regex_exprs: &[
-            "[\\p{P}\\$\\+<=>\\^~\\|`]+",
-            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)",
-            "[0-9][0-9][0-9]",
+            "[$+<->\\^`|~\\p{P}]+",
+            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)",
+            "[0-9]{3}",
         ],
         byte_encode: true,
     },
@@ -1379,48 +1399,48 @@ pub static PRE_TYPES: [PreType; 66] = [
         name: "FLINT",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?| ?[\\p{P}\\p{S}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "[\\u3040-ヿ一-龥]+",
+            "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
-    PreType { name: "GEMMA4", regex_exprs: &["[^\\n]+|[\\n]+"], byte_encode: false },
+    PreType { name: "GEMMA4", regex_exprs: &["[^\\n]+|\\n+"], byte_encode: false },
     PreType {
         name: "GPT2",
-        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
-    PreType { name: "GPT3_FINNISH", regex_exprs: &[" ?[^(\\s|.,!?…。，、।۔،)]+"], byte_encode: true },
+    PreType { name: "GPT3_FINNISH", regex_exprs: &[" ?[^!(),.?|،۔।…、。，\\s]+"], byte_encode: true },
     PreType {
         name: "GPT4O",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))*((?=[\\p{L}\\p{M}])([^A-Z]))+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))+((?=[\\p{L}\\p{M}])([^A-Z]))*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "GRANITE_DOCLING",
-        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "GRANITE_EMB_MULTI",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))*((?=[\\p{L}\\p{M}])([^A-Z]))+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))+((?=[\\p{L}\\p{M}])([^A-Z]))*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "GROK_2",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "HUNYUAN",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
@@ -1428,8 +1448,8 @@ pub static PRE_TYPES: [PreType; 66] = [
         name: "HUNYUAN_DENSE",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+",
+            "[\\u3040-ヿ一-龥]+",
+            "[!-/:-@\\[-`{-~][A-Za-z]+|[^\\n\\r\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
@@ -1437,20 +1457,20 @@ pub static PRE_TYPES: [PreType; 66] = [
         name: "HY_V4",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+",
+            "[\\u3040-ヿ一-龥]+",
+            "[!-/:-@\\[-`{-~][A-Za-z]+|[^\\n\\r\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "JAIS",
-        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "JAIS2",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s{512}(?!\\S)|\\s{256}(?!\\S)|\\s{128}(?!\\S)|\\s{64}(?!\\S)|\\s{32}(?!\\S)|\\s{16}(?!\\S)|\\s{8}(?!\\S)|\\s{4}(?!\\S)|\\s{1,2}(?!\\S)|\\s{1}",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s{512}(?!\\S)|\\s{256}(?!\\S)|\\s{128}(?!\\S)|\\s{64}(?!\\S)|\\s{32}(?!\\S)|\\s{16}(?!\\S)|\\s{8}(?!\\S)|\\s{4}(?!\\S)|\\s{1,2}(?!\\S)|\\s",
         ],
         byte_encode: true,
     },
@@ -1458,142 +1478,148 @@ pub static PRE_TYPES: [PreType; 66] = [
         name: "JOYAI_LLM",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+",
+            "[\\u3040-ヿ一-龥]+",
+            "[!-/:-@\\[-`{-~][A-Za-z]+|[^\\n\\r\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "K2_HORIZON",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?(?:\\p{L}|\\p{M}|\\u200C|\\u200D)+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?[\\u200C\\u200D\\p{L}\\p{M}]+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
-    PreType { name: "KIMI_K2", regex_exprs: &["\\p{Han}+"], byte_encode: true },
+    PreType {
+        name: "KIMI_K2",
+        regex_exprs: &[
+            "\\p{Han}+|[^\\n\\r\\p{L}\\p{N}]?(?:(?!\\p{Han})[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}])*(?:(?!\\p{Han})[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}])+(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|[^\\n\\r\\p{L}\\p{N}]?(?:(?!\\p{Han})[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}])+(?:(?!\\p{Han})[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}])*(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        ],
+        byte_encode: true,
+    },
     PreType {
         name: "LAGUNA",
         regex_exprs: &[
-            "[^\\n]+|[\\n]+",
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "(?:\\r?\\n)+(?:[^\\n\\r]|\\r(?!\\n))*",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "LLAMA3",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "MELLUM2",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "MINERVA",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "MINICPM5",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}+| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}+| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "MINIMAX_M2",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))*((?=[\\p{L}\\p{M}])([^A-Z]))+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))+((?=[\\p{L}\\p{M}])([^A-Z]))*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
-    PreType { name: "MMBERT", regex_exprs: &["[^\\n]+|[\\n]+"], byte_encode: false },
+    PreType { name: "MMBERT", regex_exprs: &["[^\\n]+|\\n+"], byte_encode: false },
     PreType {
         name: "MPT",
-        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "NEMOTRON_3_5_EMBD",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))*((?=[\\p{L}\\p{M}])([^A-Z]))+|[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))+((?=[\\p{L}\\p{M}])([^A-Z]))*|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "OLMO",
-        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
-    PreType { name: "PORO", regex_exprs: &[" ?[^(\\s|.,!?…。，、।۔،)]+"], byte_encode: true },
+    PreType { name: "PORO", regex_exprs: &[" ?[^!(),.?|،۔।…、。，\\s]+"], byte_encode: true },
     PreType {
         name: "QWEN2",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "QWEN35",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\p{L}\\p{M}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "RAON",
         regex_exprs: &[
-            " ?[一-龥\u{3040}-ゟ゠-ヿ]+| ?(?:(?:(?![一-龥\u{3040}-ゟ゠-ヿ])\\p{L})\\p{M}*)+(?: (?:(?:(?![一-龥\u{3040}-ゟ゠-ヿ])\\p{L})\\p{M}*)+)*|\\p{N}{1,3}(?=(?:\\p{N}{3})*(?!\\p{N}))| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            " ?[\\u3040-ヿ一-龥]+| ?(?:(?![\\u3040-ヿ一-龥])\\p{L}\\p{M}*)+(?: (?:(?![\\u3040-ヿ一-龥])\\p{L}\\p{M}*)+)*|\\p{N}{1,3}(?=(?:\\p{N}{3})*(?!\\p{N}))| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "REFACT",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
-    PreType { name: "SARVAM_MOE", regex_exprs: &["[^\\n]+|[\\n]+"], byte_encode: false },
+    PreType { name: "SARVAM_MOE", regex_exprs: &["[^\\n]+|\\n+"], byte_encode: false },
     PreType {
         name: "SEED_CODER",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1}| ?[^\\s\\p{L}\\p{N}\\r\\n]+|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\n\\r\\p{L}\\p{N}\\s]+|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "SMAUG",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "SMOLLM",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "SOLAR_OPEN",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "SOPRANO",
-        regex_exprs: &["\\p{N}", "\\s+|[\\p{L}\\p{N}_]+|[^\\p{L}\\p{N}_\\s]+"],
+        regex_exprs: &["\\p{N}", "\\s+|[_\\p{L}\\p{N}]+|[^_\\p{L}\\p{N}\\s]+"],
         byte_encode: false,
     },
     PreType {
         name: "SPARK2_5",
         regex_exprs: &[
             "\\p{N}{1,3}",
-            "[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+|[\r\n]|\\s+(?!\\S)|\\s+",
+            "[\\u3040-ヿ一-龥]+",
+            "[!-/:-@\\[-`{-~][A-Za-z]+|[^\\n\\r\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+|[\\n\\r]|\\s+(?!\\S)|\\s+",
             "\\p{N}",
         ],
         byte_encode: true,
@@ -1601,99 +1627,109 @@ pub static PRE_TYPES: [PreType; 66] = [
     PreType {
         name: "STABLELM2",
         regex_exprs: &[
-            "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "STARCODER",
-        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["\\p{N}", "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
-    PreType { name: "SUPERBPE", regex_exprs: &["\\p{N}+", "(?=(\\d{3})+(?!\\d))"], byte_encode: true },
+    PreType { name: "SUPERBPE", regex_exprs: &["\\p{N}+", "(?=(?:\\p{Nd}{3})+(?!\\p{Nd}))"], byte_encode: true },
     PreType {
         name: "TEKKEN",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))*((?=[\\p{L}\\p{M}])([^A-Z]))+|[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))+((?=[\\p{L}\\p{M}])([^A-Z]))*|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "TEKKEN_NUM3",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))*((?=[\\p{L}\\p{M}])([^A-Z]))+|[^\\r\\n\\p{L}\\p{N}]?((?=[\\p{L}\\p{M}])([^a-z]))+((?=[\\p{L}\\p{M}])([^A-Z]))*|\\p{N}{1,3}(?=(?:\\p{N}{3})*(?!\\p{N}))|\\p{N}{1,2}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*|\\p{N}{1,3}(?=(?:\\p{N}{3})*(?!\\p{N}))|\\p{N}{1,2}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "TINY_AYA",
         regex_exprs: &[
-            "\\d{1,3}(?=(?:\\d{3})*\\b)",
-            "[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "\\p{Nd}{1,3}(?=(?:\\p{Nd}{3})*\\b)",
+            "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "TRILLION",
-        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)"],
+        regex_exprs: &["'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)"],
         byte_encode: true,
     },
     PreType {
         name: "UFAKZEKA",
         regex_exprs: &[
-            "[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
-    PreType { name: "VIKING", regex_exprs: &[" ?[^(\\s|.,!?…。，、।۔،)]+", "\\p{N}"], byte_encode: true },
+    PreType { name: "VIKING", regex_exprs: &[" ?[^!(),.?|،۔।…、。，\\s]+", "\\p{N}"], byte_encode: true },
     PreType { name: "WHITESPACE", regex_exprs: &["\\S+"], byte_encode: false },
     PreType {
         name: "YOUTU",
         regex_exprs: &[
-            "[가-힣ㄱ-ㆎ]+|[！…“”‘’—：；，、-〿︰-﹏]+|[ㄅ-ㄯ]+|[一-龥\u{3040}-ゟ゠-ヿ]+",
-            "[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+            "[ᄀ-ᇿ\u{302e}\u{302f}ㄱ-ㆎ㈀-㈞㉠-㉾ꥠ-ꥼ가-힣ힰ-ퟆퟋ-ퟻ\u{ffa0}-ﾾￂ-ￇￊ-ￏￒ-ￗￚ-ￜ]+|[—‘’“”…、-〿︰-﹏！，：；]+|[ㄅ-ㄯ]+|[\\u3040-ヿ一-龥]+",
+            "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
         ],
         byte_encode: true,
     },
     PreType {
         name: "ZONOS3",
-        regex_exprs: &["\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]{2,}[\\r\\n/]*| +(?!\\S)"],
+        regex_exprs: &["\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]{2,}[\\n\\r/]*| +(?!\\S)"],
         byte_encode: true,
     },
 ];
 
-/// (pattern, the unicode.cpp function llama.cpp runs for exactly that pattern text instead of a regex engine).
-pub static CUSTOM_SPLITTERS: [(&str, &str); 11] = [
+/// (pattern, the unicode.cpp function llama.cpp runs for that pattern instead of its regex engine; it gives the pattern's pieces).
+pub static CUSTOM_SPLITTERS: [(&str, &str); 15] = [
     (
-        " ?[一-龥\u{3040}-ゟ゠-ヿ]+| ?(?:(?:(?![一-龥\u{3040}-ゟ゠-ヿ])\\p{L})\\p{M}*)+(?: (?:(?:(?![一-龥\u{3040}-ゟ゠-ヿ])\\p{L})\\p{M}*)+)*|\\p{N}{1,3}(?=(?:\\p{N}{3})*(?!\\p{N}))| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
-        "unicode_regex_split_custom_raon",
+        " ?[\\u3040-ヿ一-龥]+| ?(?:(?![\\u3040-ヿ一-龥])\\p{L}\\p{M}*)+(?: (?:(?![\\u3040-ヿ一-龥])\\p{L}\\p{M}*)+)*|\\p{N}{1,3}(?=(?:\\p{N}{3})*(?!\\p{N}))| ?[^\\p{L}\\p{N}\\s]+[\\n\\r/]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_raon",
     ),
     (
-        "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)",
-        "unicode_regex_split_custom_gpt2",
+        "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\p{L}\\p{M}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_qwen35",
     ),
     (
-        "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?(?:\\p{L}|\\p{M}|\\u200C|\\u200D)+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
-        "unicode_regex_split_custom_k2_horizon",
+        "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?[\\u200C\\u200D\\p{L}\\p{M}]+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_k2_horizon",
     ),
     (
-        "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
-        "unicode_regex_split_custom_qwen35",
+        "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_llama3",
     ),
     (
-        "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
-        "unicode_regex_split_custom_llama3",
+        "'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd]|[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_qwen2",
+    ),
+    ("'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\p{L}\\p{N}\\s]+|\\s+(?!\\S)", "unicode_split_gpt2"),
+    (
+        "(?:[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+|[^\\n\\r\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*)(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?| ?[\\p{P}\\p{S}]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_flint_words",
+    ),
+    ("[\\u3040-ヿ一-龥]+", "unicode_split_cjk"),
+    (
+        "[^\\n\\r\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_llama3_nc",
+    ),
+    ("[^\\n]+|\\n+", "unicode_split_newlines"),
+    (
+        "[ᄀ-ᇿ\u{302e}\u{302f}ㄱ-ㆎ㈀-㈞㉠-㉾ꥠ-ꥼ가-힣ힰ-ퟆퟋ-ퟻ\u{ffa0}-ﾾￂ-ￇￊ-ￏￒ-ￗￚ-ￜ]+|[—‘’“”…、-〿︰-﹏！，：；]+|[ㄅ-ㄯ]+|[\\u3040-ヿ一-龥]+",
+        "unicode_split_youtu",
     ),
     (
-        "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
-        "unicode_regex_split_custom_qwen2",
+        "\\p{Han}+|[^\\n\\r\\p{L}\\p{N}]?(?:(?!\\p{Han})[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}])*(?:(?!\\p{Han})[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}])+(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|[^\\n\\r\\p{L}\\p{N}]?(?:(?!\\p{Han})[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}])+(?:(?!\\p{Han})[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}])*(?:'[Ssſ]|'[Tt]|'[Rr][Ee]|'[Vv][Ee]|'[Mm]|'[Ll][Ll]|'[Dd])?|\\p{N}{1,3}| ?[^\\p{L}\\p{N}\\s]+[\\n\\r]*|\\s*[\\n\\r]+|\\s+(?!\\S)|\\s+",
+        "unicode_split_kimi_k2",
     ),
-    (
-        "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
-        "unicode_regex_split_custom_llama3",
-    ),
-    ("[^\\n]+|[\\n]+", "unicode_regex_split_custom_newlines"),
-    ("\\d{1,3}(?=(?:\\d{3})*\\b)", "unicode_regex_split_custom_afmoe"),
-    ("\\p{AFMoE_digits}", "unicode_regex_split_custom_afmoe"),
-    ("\\p{Han}+", "unicode_regex_split_custom_kimi_k2"),
+    ("\\p{N}", "unicode_split_digit"),
+    ("\\p{N}+", "unicode_split_digit_run"),
+    ("\\p{N}{1,3}", "unicode_split_digits"),
 ];
