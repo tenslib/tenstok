@@ -284,9 +284,9 @@ dependencies = [
 
 [[package]]
 name = "tensformats"
-version = "0.4.0"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5b05a82f364be0b947619af985fa0264f3ca71c77ff37932bb80aa45f176493"
+checksum = "5ac0f1c35c964494e62a78f1e18fc52f6cf46290e02d6c198892b8520ef78f61"
 dependencies = [
  "serde",
  "serde_json",
@@ -306,9 +306,9 @@ dependencies = [
 
 [[package]]
 name = "tensmath"
-version = "0.2.0"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "642c8451c68bc730f7696d397c40b16b5c05d1880b96e8d7ffa442c45aec83bb"
+checksum = "a6901ddd13901b9395cda8e17817d7444f98b734404d3152271ff9140a3e9acd"
 dependencies = [
  "half",
  "libc",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "tenstok"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "fancy-regex",
  "serde_json",

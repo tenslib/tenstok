@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- **Text after an emoji no longer comes out wrong.** Where a character was several tokens (many emoji, some letters of scripts other than
+  the Latin one), `StreamDecoder` could start again inside it: it gave out nothing more until the end of the reply, and then the rest with
+  two or four bytes repeated ("shorterrter"). GGUF vocabularies, in every version so far. A reply put together from the decoder's
+  pieces had the same fault, shown as it was written or not.
+
 ## 0.4.1
 
 - **Words are cut by the letters, marks and digits of every script**, for GGUF vocabularies whose patterns ask for them. Outside ASCII,

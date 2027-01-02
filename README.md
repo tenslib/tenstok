@@ -83,7 +83,7 @@ also need GGUF files, in Rust, without a C++ library.
 
 ## Licence
 
-Copyright (c) 2026 Nick Reynolds (goldnode) and contributors.
+Copyright (c) 2026-2027 Nick Reynolds (goldnode) and contributors.
 
 Licensed under either of
 

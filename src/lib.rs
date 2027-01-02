@@ -327,14 +327,18 @@ impl StreamDecoder {
     }
 
     /// Moves the window's start on when it holds more than twice [`STREAM_CONTEXT`] tokens: to that many tokens
-    /// before the last, when their text is how the window's text (`bytes`) ends, and lies after what was given out.
+    /// before the last, when their text is how the window's text (`bytes`) ends, starts with a whole character, and
+    /// joins on to what was given out.
     fn move_start(&mut self, tokenizer: &Tokenizer, bytes: &[u8]) {
         if self.ids.len() - self.start <= 2 * STREAM_CONTEXT {
             return;
         }
         let start = self.ids.len() - STREAM_CONTEXT;
         let tail = self.decode(tokenizer, start);
-        if bytes.ends_with(&tail) {
+        // Not inside a character whose bytes are several tokens: a text that starts there is not UTF-8, and nothing more
+        // would be given out until the end.
+        let inside = tail.first().is_some_and(|b| b & 0xC0 == 0x80);
+        if !inside && bytes.ends_with(&tail) {
             let offset = self.offset + bytes.len() - tail.len();
             if offset <= self.emitted {
                 (self.start, self.offset) = (start, offset);
@@ -428,6 +432,28 @@ mod tests {
                     })
                     .collect();
                 assert_eq!(streamed(tokenizer, &ids), whole(tokenizer, &ids), "{ids:?}");
+            }
+        }
+    }
+
+    /// A character of several tokens anywhere in a reply: the text after it is given as it comes, each byte once.
+    #[test]
+    fn a_split_character_does_not_stop_the_stream() {
+        let bytes: Vec<String> = (0..=255u8).map(|b| bytes::byte_to_char(b).to_string()).collect();
+        let tokenizer = gguf("gpt2", &bytes.iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+        for character in ["\u{e9}", "\u{2705}", "\u{1f600}"] {
+            for before in 0..40 {
+                let text = format!("{}{character}{}", "a".repeat(before), "bcdefghij".repeat(12));
+                let mut decoder = StreamDecoder::new();
+                let mut out = String::new();
+                for (i, b) in text.bytes().enumerate() {
+                    out.push_str(&decoder.push(&tokenizer, u32::from(b)));
+                    if text.is_char_boundary(i + 1) {
+                        assert_eq!(out, text[..=i], "{character} after {before}");
+                    }
+                }
+                out.push_str(&decoder.finish(&tokenizer));
+                assert_eq!(out, text, "{character} after {before}");
             }
         }
     }
